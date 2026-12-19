@@ -1,0 +1,1100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Muse 学习血条看板</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --card2: #273449;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --green: #22c55e;
+    --yellow: #f59e0b;
+    --red: #ef4444;
+    --blue: #38bdf8;
+    --border: #334155;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; padding: 12px;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    line-height: 1.4;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+
+  /* 顶部栏 */
+  .topbar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 8px; background: var(--card); padding: 10px 14px; border-radius: 12px; border: 1px solid var(--border);
+  }
+  .title-area { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .title { font-size: 18px; font-weight: 700; letter-spacing: 0.5px; }
+  .pill {
+    font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--card2); color: var(--muted);
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .pill.ok { background: rgba(34,197,94,0.16); color: #86efac; }
+  .pill.demo { background: rgba(56,189,248,0.18); color: #7dd3fc; }
+  .btn-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button {
+    border: 1px solid var(--border); background: var(--card2); color: var(--text);
+    padding: 7px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer;
+    transition: opacity 0.15s, background 0.15s;
+  }
+  button:active { opacity: 0.75; }
+  button.primary { background: #2563eb; border-color: #3b82f6; color: #fff; }
+  button.danger { background: rgba(239,68,68,0.2); border-color: #ef4444; color: #fca5a5; }
+  button.active { background: rgba(34,197,94,0.2); border-color: #22c55e; color: #86efac; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  /* 信号闸门与电极状态 */
+  .gate-card {
+    background: var(--card); padding: 10px 14px; border-radius: 12px; border: 1px solid var(--border);
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .electrodes { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .ch-tag {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600;
+    background: var(--card2); padding: 4px 10px; border-radius: 8px;
+  }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #475569; }
+  .dot.good { background: var(--green); box-shadow: 0 0 6px var(--green); }
+  .dot.fair { background: var(--yellow); }
+  .dot.poor { background: var(--red); }
+  .gate-msg { font-size: 13px; font-weight: 600; color: var(--muted); }
+  .gate-msg.warn { color: #fcd34d; }
+  .gate-msg.paused {
+    color: #fecaca; background: rgba(239,68,68,0.18); padding: 4px 10px; border-radius: 6px;
+  }
+
+  /* 校准条 */
+  .calib-bar {
+    background: var(--card); padding: 10px 14px; border-radius: 12px; border: 1px solid var(--border);
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .calib-info { font-size: 12.5px; color: var(--muted); }
+  .calib-prog-wrap {
+    width: 100%; height: 6px; background: var(--card2); border-radius: 999px; overflow: hidden; display: none;
+  }
+  .calib-prog { height: 100%; width: 0%; background: var(--blue); transition: width 0.3s; }
+
+  /* 核心双条看板 */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 720px) { .grid-2 { grid-template-columns: 1fr; } }
+  .hud-card {
+    background: var(--card); padding: 16px; border-radius: 14px; border: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 10px; position: relative;
+  }
+  .hud-card.alert-red { border-color: var(--red); box-shadow: 0 0 0 1px rgba(239,68,68,0.45); }
+  .hud-card.signal-paused { opacity: 0.65; }
+  .hud-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .hud-label { font-size: 14px; color: var(--muted); font-weight: 600; }
+  .hud-badge { font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--card2); }
+  .hud-num-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .big-num { font-size: 52px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+  .big-unit { font-size: 20px; color: var(--muted); font-weight: 600; margin-left: 2px; }
+  .sub-hint { font-size: 12px; color: var(--muted); text-align: right; }
+
+  /* 粗血条 */
+  .bar-track {
+    position: relative; width: 100%; height: 28px; background: #0b1220;
+    border-radius: 999px; overflow: hidden; border: 1px solid var(--border);
+  }
+  .bar-fill {
+    height: 100%; width: 0%; border-radius: 999px;
+    transition: width 0.6s ease, background-color 0.4s ease;
+  }
+  .threshold-line {
+    position: absolute; top: 0; bottom: 0; width: 3px; background: #ffffff;
+    opacity: 0.85; pointer-events: none;
+  }
+  .slider-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    font-size: 12.5px; color: var(--muted); margin-top: 2px;
+  }
+  input[type="range"] { flex: 1; accent-color: var(--blue); }
+
+  /* 底层透明数值 */
+  .bands-row {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 2px;
+  }
+  .band-box {
+    background: var(--card2); padding: 6px 8px; border-radius: 8px; text-align: center;
+    font-size: 12px;
+  }
+  .band-box b { display: block; font-size: 14px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+  /* 曲线图卡片 */
+  .chart-card {
+    background: var(--card); padding: 14px; border-radius: 14px; border: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .chart-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12.5px; color: var(--muted); align-items: center; }
+  .leg-item { display: inline-flex; align-items: center; gap: 5px; }
+  .leg-swatch { width: 12px; height: 4px; border-radius: 2px; display: inline-block; }
+  .canvas-box { width: 100%; height: 230px; position: relative; }
+  canvas { width: 100%; height: 100%; display: block; background: #0b1220; border-radius: 10px; }
+
+  /* 折叠说明 */
+  details {
+    background: var(--card); padding: 10px 14px; border-radius: 12px; border: 1px solid var(--border);
+    font-size: 13px; color: var(--muted);
+  }
+  summary { cursor: pointer; font-weight: 600; color: var(--text); }
+  details ul { margin: 8px 0 0 18px; padding: 0; }
+  details li { margin-bottom: 5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- 顶部控制栏 -->
+  <div class="topbar">
+    <div class="title-area">
+      <div class="title">Muse 学习血条看板</div>
+      <span id="connPill" class="pill">未连接</span>
+      <span id="batPill" class="pill">电量 --</span>
+      <span id="timePill" class="pill">时长 00:00</span>
+    </div>
+    <div class="btn-group">
+      <button id="notchBtn" title="切换工频滤波">滤波: 50Hz</button>
+      <button id="wakeBtn">防息屏: 关</button>
+      <button id="demoBtn">演示模式</button>
+      <button id="connBtn" class="primary">连接 Muse 2</button>
+    </div>
+  </div>
+
+  <!-- 信号可信度闸门 -->
+  <div class="gate-card">
+    <div class="electrodes">
+      <span class="ch-tag"><span id="dot0" class="dot"></span>TP9 <small id="val0">--</small></span>
+      <span class="ch-tag"><span id="dot1" class="dot"></span>AF7 <small id="val1">--</small></span>
+      <span class="ch-tag"><span id="dot2" class="dot"></span>AF8 <small id="val2">--</small></span>
+      <span class="ch-tag"><span id="dot3" class="dot"></span>TP10 <small id="val3">--</small></span>
+      <span class="ch-tag"><span id="dotMot" class="dot"></span>头动 <small id="valMot">--</small></span>
+    </div>
+    <div id="gateMsg" class="gate-msg">请点击右上角连接头环，或点“演示模式”先看效果</div>
+  </div>
+
+  <!-- 满血基线 / 今日基线 -->
+  <div class="calib-bar">
+    <div class="calib-info" id="baseInfo">基线：未校准（使用默认参考；建议清醒时录一次“满血基线”）</div>
+    <div class="btn-group">
+      <button id="calibFullBtn" disabled>录满血基线(30秒)</button>
+      <button id="calibTodayBtn" disabled>今日校准(30秒)</button>
+      <button id="switchBaseBtn" disabled>对比: 满血基线</button>
+      <button id="clearBaseBtn" style="font-size:12px;padding:6px 9px;">清空满血</button>
+    </div>
+    <div class="calib-prog-wrap" id="calibProgWrap"><div class="calib-prog" id="calibProg"></div></div>
+  </div>
+
+  <!-- 核心双条看板 -->
+  <div class="grid-2">
+    <!-- 左：脑力血条（慢变量，可回血） -->
+    <div class="hud-card" id="staminaCard">
+      <div class="hud-head">
+        <span class="hud-label">脑力血条（3分钟平滑 · 可回血）</span>
+        <span class="hud-badge" id="staminaBadge">等待数据</span>
+      </div>
+      <div class="hud-num-row">
+        <div><span class="big-num" id="staminaNum">--</span><span class="big-unit">%</span></div>
+        <div class="sub-hint" id="fatigueRawHint">实时疲劳度: --%<br>θ/β 疲劳比: --</div>
+      </div>
+      <div class="bar-track">
+        <div class="bar-fill" id="staminaFill"></div>
+        <div class="threshold-line" id="threshMarker" style="left:45%"></div>
+      </div>
+      <div class="slider-row">
+        <span>休息警戒线：<b id="threshLabel" style="color:#fff">45%</b></span>
+        <input id="threshSlider" type="range" min="20" max="75" value="45">
+      </div>
+    </div>
+
+    <!-- 右：即时专注状态条（15秒平滑） -->
+    <div class="hud-card" id="focusCard">
+      <div class="hud-head">
+        <span class="hud-label">即时专注度（15秒平滑）</span>
+        <span class="hud-badge" id="focusBadge">等待数据</span>
+      </div>
+      <div class="hud-num-row">
+        <div><span class="big-num" id="focusNum">--</span><span class="big-unit">分</span></div>
+        <div class="sub-hint" id="eiRawHint">投入指数 EI: --<br>相对基线: --</div>
+      </div>
+      <div class="bar-track">
+        <div class="bar-fill" id="focusFill"></div>
+      </div>
+      <div class="bands-row">
+        <div class="band-box" style="color:#67e8f9">θ 困倦<b id="bTheta">--%</b></div>
+        <div class="band-box" style="color:#86efac">α 放松<b id="bAlpha">--%</b></div>
+        <div class="band-box" style="color:#fca5a5">β 动脑<b id="bBeta">--%</b></div>
+        <div class="band-box" style="color:#d8b4fe">γ 高频<b id="bGamma">--%</b></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 整场专注与疲劳曲线 -->
+  <div class="chart-card">
+    <div class="chart-head">
+      <div class="legend">
+        <strong style="color:var(--text)">整场专注 & 疲劳曲线</strong>
+        <span class="leg-item"><i class="leg-swatch" style="background:var(--green)"></i>专注度</span>
+        <span class="leg-item"><i class="leg-swatch" style="background:#fb7185"></i>疲劳度</span>
+        <span class="leg-item"><i class="leg-swatch" style="background:rgba(148,163,184,0.35);height:10px"></i>干扰/接触差</span>
+      </div>
+      <div class="btn-group">
+        <button id="resetBtn">重开一局</button>
+        <button id="pngBtn">存曲线图</button>
+        <button id="csvBtn">导出CSV</button>
+      </div>
+    </div>
+    <div class="canvas-box"><canvas id="trendCanvas"></canvas></div>
+  </div>
+
+  <!-- 折叠大白话说明 -->
+  <details>
+    <summary>点这里看懂算法与防踩坑说明（大白话）</summary>
+    <ul>
+      <li><b>脑力血条怎么算：</b>先用经典困倦指标 <code>θ/β</code> 和低专注漂移算出实时疲劳度，再做慢速平滑。低于你拖动的白色警戒线超过 30 秒，血条卡片会亮红框提醒该歇 5 分钟；真歇完缓过来后血条会慢慢回升。</li>
+      <li><b>即时专注度怎么算：</b>采用 NASA 经典投入度指数 <code>EI = β / (α + θ)</code>（仅用 13–25 Hz 的 β 频段，减少咬牙肌电冒充专注），按 15 秒平滑并对比你的个人基线。</li>
+      <li><b>为什么要录“满血基线”：</b>挑一天睡饱、脑子最清醒时戴稳录 30 秒存下来。以后就算哪天本来就残血开局，选“对比：满血基线”，开局一分钟内血条就会如实偏低，不会像商业软件那样强行假装 100%。</li>
+      <li><b>为什么信号一脏就变灰暂停：</b>4 个电极自动质控；若全部接触不良、撞顶削波、咬牙太狠或大幅晃头，系统会暂停算分并在曲线上铺灰底，防止假数据误导。</li>
+      <li><b>滤波切换：</b>中国大陆电网是 50Hz，台湾/美/日是 60Hz，按所在地区点右上角切换可滤除工频干扰。</li>
+    </ul>
+  </details>
+</div>
+
+<script>
+(() => {
+  /* ==================== 常量与 Muse 2 BLE UUID ==================== */
+  const FS = 256;
+  const FFT_N = 512; // 2秒窗口，0.5Hz 分辨率
+  const MUSE_SERVICE = 0xfe8d;
+  const CONTROL_UUID = '273e0001-4c4d-454d-96be-f03bac821358';
+  const EEG_UUIDS = [
+    '273e0003-4c4d-454d-96be-f03bac821358', // TP9
+    '273e0004-4c4d-454d-96be-f03bac821358', // AF7
+    '273e0005-4c4d-454d-96be-f03bac821358', // AF8
+    '273e0006-4c4d-454d-96be-f03bac821358', // TP10
+  ];
+  const ACCEL_UUID = '273e000a-4c4d-454d-96be-f03bac821358';
+  const TELEM_UUID = '273e000b-4c4d-454d-96be-f03bac821358';
+  const CH_NAMES = ['TP9', 'AF7', 'AF8', 'TP10'];
+  const LS_KEY = 'muse_hud_full_baseline_v1';
+
+  /* ==================== DSP：Biquad 滤波器与 FFT ==================== */
+  class Biquad {
+    constructor(type, f0, Q, fs) {
+      this.set(type, f0, Q, fs);
+      this.reset();
+    }
+    set(type, f0, Q, fs) {
+      const w0 = 2 * Math.PI * f0 / fs;
+      const cosw = Math.cos(w0), sinw = Math.sin(w0);
+      const alpha = sinw / (2 * Q);
+      let b0, b1, b2, a0, a1, a2;
+      if (type === 'hp') {
+        b0 = (1 + cosw) / 2; b1 = -(1 + cosw); b2 = (1 + cosw) / 2;
+        a0 = 1 + alpha; a1 = -2 * cosw; a2 = 1 - alpha;
+      } else if (type === 'lp') {
+        b0 = (1 - cosw) / 2; b1 = 1 - cosw; b2 = (1 - cosw) / 2;
+        a0 = 1 + alpha; a1 = -2 * cosw; a2 = 1 - alpha;
+      } else { // notch
+        b0 = 1; b1 = -2 * cosw; b2 = 1;
+        a0 = 1 + alpha; a1 = -2 * cosw; a2 = 1 - alpha;
+      }
+      this.b0 = b0 / a0; this.b1 = b1 / a0; this.b2 = b2 / a0;
+      this.a1 = a1 / a0; this.a2 = a2 / a0;
+    }
+    reset() { this.z1 = 0; this.z2 = 0; }
+    process(x) {
+      const y = this.b0 * x + this.z1;
+      this.z1 = this.b1 * x - this.a1 * y + this.z2;
+      this.z2 = this.b2 * x - this.a2 * y;
+      if (!isFinite(y)) { this.reset(); return 0; }
+      return y;
+    }
+  }
+
+  class RingBuffer {
+    constructor(size) {
+      this.buf = new Float32Array(size);
+      this.size = size;
+      this.idx = 0;
+      this.count = 0;
+    }
+    push(v) {
+      this.buf[this.idx] = v;
+      this.idx = (this.idx + 1) % this.size;
+      if (this.count < this.size) this.count++;
+    }
+    clear() { this.buf.fill(0); this.idx = 0; this.count = 0; }
+    toOrderedArray(out) {
+      const n = this.size;
+      for (let i = 0; i < n; i++) out[i] = this.buf[(this.idx + i) % n];
+      return out;
+    }
+  }
+
+  // 预计算 Hann 窗与位反转表
+  const HANN = new Float32Array(FFT_N);
+  for (let i = 0; i < FFT_N; i++) HANN[i] = 0.5 * (1 - Math.cos(2 * Math.PI * i / (FFT_N - 1)));
+  const fftRe = new Float32Array(FFT_N);
+  const fftIm = new Float32Array(FFT_N);
+  const tmpArr = new Float32Array(FFT_N);
+
+  function computePSD(samples) {
+    for (let i = 0; i < FFT_N; i++) {
+      fftRe[i] = samples[i] * HANN[i];
+      fftIm[i] = 0;
+    }
+    // 位反转
+    let j = 0;
+    for (let i = 1; i < FFT_N; i++) {
+      let bit = FFT_N >> 1;
+      for (; j & bit; bit >>= 1) j ^= bit;
+      j ^= bit;
+      if (i < j) {
+        let t = fftRe[i]; fftRe[i] = fftRe[j]; fftRe[j] = t;
+      }
+    }
+    // Cooley-Tukey 蝶形运算
+    for (let len = 2; len <= FFT_N; len <<= 1) {
+      const half = len >> 1;
+      const ang = -2 * Math.PI / len;
+      const wlenRe = Math.cos(ang), wlenIm = Math.sin(ang);
+      for (let i = 0; i < FFT_N; i += len) {
+        let wRe = 1, wIm = 0;
+        for (let k = 0; k < half; k++) {
+          const uRe = fftRe[i + k], uIm = fftIm[i + k];
+          const vRe = fftRe[i + k + half] * wRe - fftIm[i + k + half] * wIm;
+          const vIm = fftRe[i + k + half] * wIm + fftIm[i + k + half] * wRe;
+          fftRe[i + k] = uRe + vRe; fftIm[i + k] = uIm + vIm;
+          fftRe[i + k + half] = uRe - vRe; fftIm[i + k + half] = uIm - vIm;
+          const nwRe = wRe * wlenRe - wIm * wlenIm;
+          wIm = wRe * wlenIm + wIm * wlenRe;
+          wRe = nwRe;
+        }
+      }
+    }
+    const psd = new Float32Array(FFT_N / 2);
+    for (let i = 0; i < FFT_N / 2; i++) {
+      psd[i] = (fftRe[i] * fftRe[i] + fftIm[i] * fftIm[i]) / FFT_N;
+    }
+    return psd;
+  }
+
+  function meanBinPower(psd, startBin, endBin) {
+    let sum = 0, cnt = 0;
+    for (let i = startBin; i <= endBin; i++) { sum += psd[i]; cnt++; }
+    return cnt > 0 ? sum / cnt : 0;
+  }
+
+  function median(arr) {
+    if (!arr.length) return 1;
+    const s = [...arr].sort((a, b) => a - b);
+    const m = Math.floor(s.length / 2);
+    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+  }
+
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+  /* ==================== 运行状态 ==================== */
+  let notchFreq = 50;
+  let channels = [];
+  function initChannels() {
+    channels = [0, 1, 2, 3].map(() => ({
+      hp: new Biquad('hp', 1.0, 0.7071, FS),
+      lp: new Biquad('lp', 40.0, 0.7071, FS),
+      notch: new Biquad('notch', notchFreq, 10, FS),
+      filtBuf: new RingBuffer(FFT_N),
+      rawBuf: new RingBuffer(256),
+      status: 'poor',
+      std: 0
+    }));
+  }
+  initChannels();
+
+  let bleDevice = null, bleServer = null, controlChar = null;
+  let isConnected = false, isDemo = false;
+  let wakeLock = null, wakeWanted = false;
+  let lastAccelMag = 1.0, motionSpike = 0;
+
+  // 基线状态
+  const DEFAULT_BASE = { ei: 0.45, tbr: 1.35, label: '默认参考' };
+  let fullBase = loadFullBase();
+  let todayBase = null;
+  let useFullBase = !!fullBase;
+
+  // 校准状态
+  let calibMode = null; // 'full' | 'today' | null
+  let calibEI = [], calibTBR = [];
+  const CALIB_SEC = 30;
+
+  // 平滑指标与历史记录
+  let sessionStart = null;
+  let cleanTicks = 0;
+  let lowAlertSec = 0;
+  let logEiEma = 0, logTbrEma = 0;
+  let focusScore = 65, fatigueScore = 20, staminaScore = 80;
+  let restThreshold = 45;
+  let history = []; // { sec, focus, fatigue, stamina, bad }
+  let tickTimer = null, demoTick = 0;
+
+  function loadFullBase() {
+    try {
+      const raw = localStorage.getItem(LS_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch { return null; }
+  }
+  function saveFullBase(obj) {
+    try { localStorage.setItem(LS_KEY, JSON.stringify(obj)); } catch {}
+  }
+
+  /* ==================== DOM 引用 ==================== */
+  const $ = id => document.getElementById(id);
+  const connBtn = $('connBtn'), demoBtn = $('demoBtn'), notchBtn = $('notchBtn'), wakeBtn = $('wakeBtn');
+  const connPill = $('connPill'), batPill = $('batPill'), timePill = $('timePill'), gateMsg = $('gateMsg');
+  const calibFullBtn = $('calibFullBtn'), calibTodayBtn = $('calibTodayBtn'), switchBaseBtn = $('switchBaseBtn'), clearBaseBtn = $('clearBaseBtn');
+  const baseInfo = $('baseInfo'), calibProgWrap = $('calibProgWrap'), calibProg = $('calibProg');
+  const staminaCard = $('staminaCard'), focusCard = $('focusCard');
+  const staminaNum = $('staminaNum'), staminaBadge = $('staminaBadge'), staminaFill = $('staminaFill'), fatigueRawHint = $('fatigueRawHint');
+  const focusNum = $('focusNum'), focusBadge = $('focusBadge'), focusFill = $('focusFill'), eiRawHint = $('eiRawHint');
+  const threshSlider = $('threshSlider'), threshLabel = $('threshLabel'), threshMarker = $('threshMarker');
+  const canvas = $('trendCanvas'), ctx = canvas.getContext('2d');
+
+  /* ==================== Muse 2 BLE 连接与解包 ==================== */
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  function encodeCmd(cmd) {
+    const bytes = new TextEncoder().encode('X' + cmd + '\n');
+    bytes[0] = bytes.length - 1;
+    return bytes;
+  }
+  async function sendCmd(cmd) {
+    if (!controlChar) return;
+    const data = encodeCmd(cmd);
+    if (controlChar.writeValueWithoutResponse) {
+      await controlChar.writeValueWithoutResponse(data);
+    } else {
+      await controlChar.writeValue(data);
+    }
+  }
+
+  function handleEegPacket(chIdx, dv) {
+    if (dv.byteLength < 20) return;
+    const ch = channels[chIdx];
+    for (let i = 0; i < 18; i += 3) {
+      const b0 = dv.getUint8(2 + i);
+      const b1 = dv.getUint8(2 + i + 1);
+      const b2 = dv.getUint8(2 + i + 2);
+      const s1 = ((b0 << 4) | (b1 >> 4));
+      const s2 = (((b1 & 0x0f) << 8) | b2);
+      const u1 = (s1 - 2048) * 0.48828125;
+      const u2 = (s2 - 2048) * 0.48828125;
+      ch.rawBuf.push(u1);
+      ch.filtBuf.push(ch.notch.process(ch.lp.process(ch.hp.process(u1))));
+      ch.rawBuf.push(u2);
+      ch.filtBuf.push(ch.notch.process(ch.lp.process(ch.hp.process(u2))));
+    }
+  }
+
+  function handleAccelPacket(dv) {
+    if (dv.byteLength < 20) return;
+    const scale = 0.0000610352;
+    for (let i = 0; i < 3; i++) {
+      const off = 2 + i * 6;
+      const x = dv.getInt16(off, false) * scale;
+      const y = dv.getInt16(off + 2, false) * scale;
+      const z = dv.getInt16(off + 4, false) * scale;
+      const mag = Math.sqrt(x * x + y * y + z * z);
+      const delta = Math.abs(mag - lastAccelMag);
+      lastAccelMag = mag;
+      if (delta > motionSpike) motionSpike = delta;
+    }
+  }
+
+  function handleTelemPacket(dv) {
+    if (dv.byteLength < 4) return;
+    const bat = Math.round(dv.getUint16(2, false) / 512.0);
+    if (bat >= 0 && bat <= 100) batPill.textContent = `电量 ${bat}%`;
+  }
+
+  async function connectMuse() {
+    if (!navigator.bluetooth) {
+      alert('当前浏览器不支持 Web Bluetooth。\n安卓平板请用 Chrome 或 Edge，并确认网址是 https:// 开头。');
+      return;
+    }
+    if (isDemo) stopDemo();
+    try {
+      connBtn.disabled = true;
+      connBtn.textContent = '搜索中...';
+      gateMsg.textContent = '请在弹窗中选择你的 Muse 头环...';
+
+      bleDevice = await navigator.bluetooth.requestDevice({
+        filters: [{ services: [MUSE_SERVICE] }]
+      });
+      bleDevice.addEventListener('gattserverdisconnected', onDisconnected);
+
+      connBtn.textContent = '连接中...';
+      bleServer = await bleDevice.gatt.connect();
+      const service = await bleServer.getPrimaryService(MUSE_SERVICE);
+      controlChar = await service.getCharacteristic(CONTROL_UUID);
+
+      // 顺序订阅（防止安卓 Chrome 报 GATT operation in progress）
+      initChannels();
+      for (let i = 0; i < 4; i++) {
+        const c = await service.getCharacteristic(EEG_UUIDS[i]);
+        c.addEventListener('characteristicvaluechanged', e => handleEegPacket(i, e.target.value));
+        await c.startNotifications();
+        await sleep(40);
+      }
+      try {
+        const ac = await service.getCharacteristic(ACCEL_UUID);
+        ac.addEventListener('characteristicvaluechanged', e => handleAccelPacket(e.target.value));
+        await ac.startNotifications();
+        await sleep(40);
+      } catch {}
+      try {
+        const tc = await service.getCharacteristic(TELEM_UUID);
+        tc.addEventListener('characteristicvaluechanged', e => handleTelemPacket(e.target.value));
+        await tc.startNotifications();
+        await sleep(40);
+      } catch {}
+
+      await sendCmd('h'); await sleep(60);
+      await sendCmd('p21'); await sleep(60);
+      await sendCmd('d');
+
+      isConnected = true;
+      startSessionLoop();
+      connPill.textContent = `已连接 · ${bleDevice.name || 'Muse 2'}`;
+      connPill.className = 'pill ok';
+      connBtn.textContent = '断开连接';
+      connBtn.className = 'danger';
+      connBtn.disabled = false;
+      updateButtons();
+      gateMsg.textContent = '已连接，等待前 2 秒信号稳定...';
+    } catch (err) {
+      console.error(err);
+      gateMsg.textContent = '连接未完成：' + (err.message || err);
+      connBtn.textContent = '连接 Muse 2';
+      connBtn.className = 'primary';
+      connBtn.disabled = false;
+    }
+  }
+
+  function disconnectMuse() {
+    try { if (controlChar) sendCmd('h'); } catch {}
+    if (bleDevice && bleDevice.gatt.connected) bleDevice.gatt.disconnect();
+    onDisconnected();
+  }
+
+  function onDisconnected() {
+    isConnected = false;
+    controlChar = null;
+    stopSessionLoop();
+    connPill.textContent = '未连接';
+    connPill.className = 'pill';
+    batPill.textContent = '电量 --';
+    connBtn.textContent = '连接 Muse 2';
+    connBtn.className = 'primary';
+    connBtn.disabled = false;
+    calibMode = null;
+    calibProgWrap.style.display = 'none';
+    updateButtons();
+  }
+
+  /* ==================== 演示模式（无需头环验证界面） ==================== */
+  function startDemo() {
+    if (isConnected) disconnectMuse();
+    isDemo = true;
+    demoTick = 0;
+    resetSessionData();
+    demoBtn.textContent = '退出演示';
+    demoBtn.className = 'active';
+    connPill.textContent = '演示模式（模拟信号）';
+    connPill.className = 'pill demo';
+    batPill.textContent = '电量 82%';
+    startSessionLoop();
+    updateButtons();
+  }
+  function stopDemo() {
+    isDemo = false;
+    stopSessionLoop();
+    demoBtn.textContent = '演示模式';
+    demoBtn.className = '';
+    connPill.textContent = '未连接';
+    connPill.className = 'pill';
+    batPill.textContent = '电量 --';
+    calibMode = null;
+    calibProgWrap.style.display = 'none';
+    updateButtons();
+  }
+
+  /* ==================== 核心 1 秒分析主循环 ==================== */
+  function startSessionLoop() {
+    if (!sessionStart) sessionStart = Date.now();
+    if (tickTimer) clearInterval(tickTimer);
+    tickTimer = setInterval(evalTick, 1000);
+  }
+  function stopSessionLoop() {
+    if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+  }
+  function resetSessionData() {
+    sessionStart = Date.now();
+    cleanTicks = 0;
+    lowAlertSec = 0;
+    logEiEma = 0;
+    logTbrEma = 0;
+    history = [];
+    drawChart();
+  }
+
+  function getActiveBase() {
+    if (useFullBase && fullBase) return fullBase;
+    if (todayBase) return todayBase;
+    if (fullBase) return fullBase;
+    return DEFAULT_BASE;
+  }
+
+  function evalTick() {
+    const elapsedSec = Math.floor((Date.now() - sessionStart) / 1000);
+    const mm = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
+    const ss = String(elapsedSec % 60).padStart(2, '0');
+    timePill.textContent = `时长 ${mm}:${ss}`;
+
+    let theta = 0, alpha = 0, beta = 0, gamma = 0;
+    let validCount = 0;
+    let severeMotion = false;
+    let emgWarn = false;
+
+    if (isDemo) {
+      demoTick++;
+      // 模拟真实学习节奏：0-25s清醒专注 -> 26-34s干扰 -> 35-75s逐渐疲劳掉血 -> 76s+休息回血
+      const phase = demoTick % 100;
+      const noise = () => (Math.random() - 0.5) * 0.08;
+      if (phase >= 26 && phase <= 33) {
+        validCount = 0;
+        severeMotion = phase >= 30;
+        for (let i = 0; i < 4; i++) setChUi(i, 'poor', '98µV');
+        setMotionUi(severeMotion ? 'poor' : 'good', severeMotion ? '晃动' : '平稳');
+      } else {
+        validCount = 4;
+        for (let i = 0; i < 4; i++) setChUi(i, 'good', (12 + Math.random() * 6).toFixed(0) + 'µV');
+        setMotionUi('good', '平稳');
+        if (phase < 26) { // 专注
+          theta = 0.9 + noise(); alpha = 1.0 + noise(); beta = 1.2 + noise(); gamma = 0.25;
+        } else if (phase < 75) { // 逐渐累
+          const k = (phase - 34) / 40;
+          theta = 1.1 + k * 2.1 + noise(); alpha = 1.2 + k * 0.6 + noise(); beta = Math.max(0.45, 1.0 - k * 0.5 + noise()); gamma = 0.2;
+        } else { // 歇后回血
+          theta = 0.95 + noise(); alpha = 1.25 + noise(); beta = 1.05 + noise(); gamma = 0.2;
+        }
+      }
+    } else {
+      // 真实 Muse 2 数据质控与 FFT
+      severeMotion = motionSpike > 0.28;
+      setMotionUi(severeMotion ? 'poor' : (motionSpike > 0.12 ? 'fair' : 'good'),
+                  severeMotion ? '晃动' : (motionSpike > 0.12 ? '微动' : '平稳'));
+      motionSpike *= 0.3; // 快速衰减
+
+      let sumT = 0, sumA = 0, sumB = 0, sumG = 0;
+      for (let i = 0; i < 4; i++) {
+        const ch = channels[i];
+        if (ch.filtBuf.count < FFT_N) {
+          setChUi(i, 'fair', '缓冲');
+          continue;
+        }
+        // 1. 原始削顶检测（最后1秒256点）
+        let clipCnt = 0;
+        for (let k = 0; k < 256; k++) {
+          const rv = ch.rawBuf.buf[k];
+          if (rv > 950 || rv < -950) clipCnt++;
+        }
+        // 2. 滤波后标准差与峰峰值
+        ch.filtBuf.toOrderedArray(tmpArr);
+        let mean = 0;
+        for (let k = 256; k < FFT_N; k++) mean += tmpArr[k];
+        mean /= 256;
+        let varSum = 0, maxAbs = 0;
+        for (let k = 256; k < FFT_N; k++) {
+          const d = tmpArr[k] - mean;
+          varSum += d * d;
+          if (Math.abs(d) > maxAbs) maxAbs = Math.abs(d);
+        }
+        const std = Math.sqrt(varSum / 256);
+        ch.std = std;
+
+        // 3. 计算 512 点 PSD（0.5Hz/bin）
+        const psd = computePSD(tmpArr);
+        const pT = meanBinPower(psd, 8, 15);   // 4-8 Hz
+        const pA = meanBinPower(psd, 16, 25);  // 8-13 Hz
+        const pB = meanBinPower(psd, 26, 49);  // 13-25 Hz
+        const pG = meanBinPower(psd, 50, 80);  // 25-40 Hz
+        const pAll = pT + pA + pB + pG + 1e-9;
+        const gRatio = pG / pAll;
+
+        let st = 'good';
+        if (clipCnt > 4 || std < 1.2 || std > 65 || maxAbs > 210 || gRatio > 0.65) {
+          st = 'poor';
+          if (gRatio > 0.65) emgWarn = true;
+        } else if (std > 40 || gRatio > 0.45) {
+          st = 'fair';
+          if (gRatio > 0.45) emgWarn = true;
+        }
+        ch.status = st;
+        setChUi(i, st, std.toFixed(0) + 'µV');
+
+        if (st !== 'poor') {
+          sumT += pT; sumA += pA; sumB += pB; sumG += pG;
+          validCount++;
+        }
+      }
+      if (validCount > 0) {
+        theta = sumT / validCount;
+        alpha = sumA / validCount;
+        beta  = sumB / validCount;
+        gamma = sumG / validCount;
+      }
+    }
+
+    // 闸门判定：无有效通道或剧烈晃头 -> 暂停算分
+    const signalOk = validCount >= 1 && !severeMotion;
+    if (!signalOk) {
+      gateMsg.className = 'gate-msg paused';
+      gateMsg.textContent = severeMotion
+        ? '检测到明显晃头，已暂停计分防干扰'
+        : (emgWarn ? '咬牙/皱眉肌电过强，请放松下巴，计分已暂停' : '电极接触不良，请拨开头发贴紧耳后与额头，计分已暂停');
+      staminaCard.classList.add('signal-paused');
+      focusCard.classList.add('signal-paused');
+      if (elapsedSec % 2 === 0) {
+        history.push({ sec: elapsedSec, focus: focusScore, fatigue: fatigueScore, stamina: staminaScore, bad: true });
+        drawChart();
+      }
+      return;
+    }
+
+    // 信号有效
+    staminaCard.classList.remove('signal-paused');
+    focusCard.classList.remove('signal-paused');
+    if (validCount === 1) {
+      gateMsg.className = 'gate-msg warn';
+      gateMsg.textContent = '当前仅 1 路电极有效（勉强可用），建议微调头环贴紧';
+    } else if (emgWarn) {
+      gateMsg.className = 'gate-msg warn';
+      gateMsg.textContent = `${validCount}/4 路有效 · 检测到轻度面部紧绷，放松下巴更准`;
+    } else {
+      gateMsg.className = 'gate-msg';
+      gateMsg.textContent = `信号稳定（${validCount}/4 路有效通道参与计算）`;
+    }
+
+    // 计算核心比值
+    const ei = beta / (alpha + theta + 1e-9);
+    const tbr = theta / (beta + 1e-9);
+    const sum4 = theta + alpha + beta + gamma + 1e-9;
+
+    // 如果正在 30 秒基线校准
+    if (calibMode) {
+      calibEI.push(ei);
+      calibTBR.push(tbr);
+      const pct = Math.min(100, Math.round((calibEI.length / CALIB_SEC) * 100));
+      calibProg.style.width = pct + '%';
+      baseInfo.textContent = `正在录${calibMode === 'full' ? '满血' : '今日'}基线：请自然睁眼、放松但清醒坐着（${calibEI.length}/${CALIB_SEC}秒）`;
+      if (calibEI.length >= CALIB_SEC) finishCalibration();
+    }
+
+    // 相对基线归一化（对数比值，抗偏态）
+    const base = getActiveBase();
+    const logEi = Math.log2(Math.max(0.05, ei / base.ei));
+    const logTbr = Math.log2(Math.max(0.05, tbr / base.tbr));
+
+    cleanTicks++;
+    // 前 12 秒快速收敛到真实开局状态，之后转平滑窗口
+    const aFast = cleanTicks <= 12 ? (1 / cleanTicks) : (2 / 16);   // ~15秒平滑
+    const aMed  = cleanTicks <= 12 ? (1 / cleanTicks) : (2 / 61);   // ~60秒平滑
+    const aSlow = cleanTicks <= 12 ? (1 / cleanTicks) : 0.014;      // ~3分钟慢速血条
+
+    logEiEma = logEiEma + aFast * (logEi - logEiEma);
+    logTbrEma = logTbrEma + aMed * (logTbr - logTbrEma);
+
+    // 映射为 0-100 直观分数
+    focusScore = clamp(Math.round(68 + 32 * logEiEma), 0, 100);
+    // 疲劳度：由 θ/β 上升 + 投入度持续低迷综合推动
+    const instFatigue = clamp(22 + 34 * logTbrEma + Math.max(0, (55 - focusScore) * 0.45), 0, 100);
+    fatigueScore = Math.round(fatigueScore + aMed * (instFatigue - fatigueScore));
+    const targetStamina = clamp(100 - fatigueScore, 0, 100);
+    staminaScore = cleanTicks <= 12
+      ? Math.round(targetStamina)
+      : Math.round(staminaScore + aSlow * (targetStamina - staminaScore));
+
+    // 低血条持续计时（防瞬时误报）
+    if (staminaScore < restThreshold) lowAlertSec++;
+    else lowAlertSec = Math.max(0, lowAlertSec - 2);
+
+    // 更新 UI
+    renderHud(ei, tbr, base, theta / sum4, alpha / sum4, beta / sum4, gamma / sum4);
+
+    if (elapsedSec % 2 === 0 || history.length === 0) {
+      history.push({ sec: elapsedSec, focus: focusScore, fatigue: fatigueScore, stamina: staminaScore, bad: false });
+      if (history.length > 9000) history.shift();
+      drawChart();
+    }
+  }
+
+  /* ==================== UI 渲染 ==================== */
+  function setChUi(i, status, text) {
+    $(`dot${i}`).className = 'dot ' + status;
+    $(`val${i}`).textContent = text;
+  }
+  function setMotionUi(status, text) {
+    $('dotMot').className = 'dot ' + status;
+    $('valMot').textContent = text;
+  }
+
+  function renderHud(ei, tbr, base, pT, pA, pB, pG) {
+    // 血条
+    staminaNum.textContent = staminaScore;
+    staminaFill.style.width = staminaScore + '%';
+    let sColor = 'var(--green)', sText = '状态在线 · 可继续学';
+    if (staminaScore < restThreshold) {
+      sColor = 'var(--red)';
+      sText = lowAlertSec >= 20 ? '低于警戒线 · 建议歇5分钟' : '跌破警戒线 · 留意状态';
+    } else if (staminaScore < restThreshold + 15) {
+      sColor = 'var(--yellow)';
+      sText = '有点消耗 · 注意别硬撑';
+    }
+    staminaFill.style.backgroundColor = sColor;
+    staminaBadge.textContent = sText;
+    staminaBadge.style.color = sColor;
+    staminaCard.classList.toggle('alert-red', lowAlertSec >= 20 && staminaScore < restThreshold);
+    fatigueRawHint.innerHTML = `实时疲劳度: ${fatigueScore}%<br>θ/β 疲劳比: ${tbr.toFixed(2)} (基线 ${base.tbr.toFixed(2)})`;
+
+    // 专注条
+    focusNum.textContent = focusScore;
+    focusFill.style.width = focusScore + '%';
+    let fColor = 'var(--green)', fText = '深度投入';
+    if (focusScore < 42) { fColor = 'var(--red)'; fText = '偏低 / 易走神'; }
+    else if (focusScore < 62) { fColor = 'var(--yellow)'; fText = '平稳 / 轻度投入'; }
+    focusFill.style.backgroundColor = fColor;
+    focusBadge.textContent = fText;
+    focusBadge.style.color = fColor;
+    const ratioPct = Math.round((ei / base.ei) * 100);
+    eiRawHint.innerHTML = `投入指数 EI: ${ei.toFixed(2)}<br>相对基线: ${ratioPct}%`;
+
+    // 相对频段
+    $('bTheta').textContent = Math.round(pT * 100) + '%';
+    $('bAlpha').textContent = Math.round(pA * 100) + '%';
+    $('bBeta').textContent  = Math.round(pB * 100) + '%';
+    $('bGamma').textContent = Math.round(pG * 100) + '%';
+  }
+
+  function updateBaseText() {
+    if (calibMode) return;
+    const b = getActiveBase();
+    const hasFull = !!fullBase;
+    switchBaseBtn.textContent = useFullBase && hasFull ? '对比: 满血基线' : '对比: 今日基线';
+    if (b === fullBase) {
+      baseInfo.textContent = `当前对比：满血基线（录于 ${fullBase.date} · EI=${fullBase.ei.toFixed(2)}, θ/β=${fullBase.tbr.toFixed(2)}）`;
+    } else if (b === todayBase) {
+      baseInfo.textContent = `当前对比：今日基线（EI=${todayBase.ei.toFixed(2)}, θ/β=${todayBase.tbr.toFixed(2)}）`;
+    } else {
+      baseInfo.textContent = '当前对比：默认通用参考（建议状态最好时点“录满血基线”存一次）';
+    }
+  }
+
+  function updateButtons() {
+    const active = isConnected || isDemo;
+    calibFullBtn.disabled = !active;
+    calibTodayBtn.disabled = !active;
+    switchBaseBtn.disabled = !(fullBase && todayBase);
+    updateBaseText();
+  }
+
+  function startCalibration(mode) {
+    calibMode = mode;
+    calibEI = [];
+    calibTBR = [];
+    calibProgWrap.style.display = 'block';
+    calibProg.style.width = '0%';
+  }
+
+  function finishCalibration() {
+    const nowStr = new Date().toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const res = { ei: median(calibEI), tbr: median(calibTBR), date: nowStr };
+    if (calibMode === 'full') {
+      fullBase = res;
+      saveFullBase(res);
+      useFullBase = true;
+    } else {
+      todayBase = res;
+      useFullBase = false;
+    }
+    calibMode = null;
+    calibProgWrap.style.display = 'none';
+    cleanTicks = 0; // 让双条快速重新对齐新基线
+    updateButtons();
+  }
+
+  /* ==================== 整场双曲线 Canvas 绘制 ==================== */
+  function drawChart() {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    const W = Math.max(300, Math.floor(rect.width));
+    const H = Math.max(160, Math.floor(rect.height));
+    if (canvas.width !== W * dpr || canvas.height !== H * dpr) {
+      canvas.width = W * dpr; canvas.height = H * dpr;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
+    const pad = { l: 36, r: 14, t: 14, b: 26 };
+    const cw = W - pad.l - pad.r;
+    const ch = H - pad.t - pad.b;
+
+    // 网格与 Y 轴
+    ctx.strokeStyle = 'rgba(148,163,184,0.16)';
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '11px sans-serif';
+    ctx.lineWidth = 1;
+    for (let v = 0; v <= 100; v += 25) {
+      const y = pad.t + ch * (1 - v / 100);
+      ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke();
+      ctx.fillText(v + '%', 4, y + 4);
+    }
+
+    // 疲劳警戒虚线（对应 100 - 血条警戒线）
+    const fatLimit = 100 - restThreshold;
+    const limY = pad.t + ch * (1 - fatLimit / 100);
+    ctx.save();
+    ctx.setLineDash([5, 5]);
+    ctx.strokeStyle = 'rgba(251,113,133,0.55)';
+    ctx.beginPath(); ctx.moveTo(pad.l, limY); ctx.lineTo(W - pad.r, limY); ctx.stroke();
+    ctx.restore();
+
+    if (history.length < 2) {
+      ctx.fillStyle = '#64748b';
+      ctx.font = '13px sans-serif';
+      ctx.fillText('连接头环后，这里会自动记录整场专注与疲劳曲线...', pad.l + 14, pad.t + ch / 2);
+      return;
+    }
+
+    const maxSec = Math.max(60, history[history.length - 1].sec);
+    const xOf = sec => pad.l + (sec / maxSec) * cw;
+    const yOf = val => pad.t + ch * (1 - clamp(val, 0, 100) / 100);
+
+    // 1. 灰色干扰背景块
+    ctx.fillStyle = 'rgba(148,163,184,0.22)';
+    for (let i = 0; i < history.length; i++) {
+      if (history[i].bad) {
+        const x1 = xOf(history[i].sec);
+        const x2 = i + 1 < history.length ? xOf(history[i + 1].sec) : x1 + 3;
+        ctx.fillRect(x1, pad.t, Math.max(3, x2 - x1), ch);
+      }
+    }
+
+    // 2. 绘制折线（绿色专注 + 珊瑚红疲劳）
+    const drawLine = (key, color) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      history.forEach((pt, idx) => {
+        const x = xOf(pt.sec), y = yOf(pt[key]);
+        if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    };
+    drawLine('focus', '#22c55e');
+    drawLine('fatigue', '#fb7185');
+
+    // 3. X 轴时间刻度
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '11px sans-serif';
+    for (let i = 0; i <= 4; i++) {
+      const s = Math.round((maxSec * i) / 4);
+      const label = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      const x = pad.l + (cw * i) / 4;
+      ctx.fillText(label, i === 4 ? x - 26 : x - 8, H - 8);
+    }
+  }
+
+  /* ==================== 按钮事件 ==================== */
+  connBtn.addEventListener('click', () => isConnected ? disconnectMuse() : connectMuse());
+  demoBtn.addEventListener('click', () => isDemo ? stopDemo() : startDemo());
+  notchBtn.addEventListener('click', () => {
+    notchFreq = notchFreq === 50 ? 60 : 50;
+    notchBtn.textContent = `滤波: ${notchFreq}Hz`;
+    channels.forEach(c => c.notch.set('notch', notchFreq, 10, FS));
+  });
+  wakeBtn.addEventListener('click', async () => {
+    if (!('wakeLock' in navigator)) {
+      alert('当前浏览器不支持自动防息屏，请在平板系统设置里把自动息屏调长。');
+      return;
+    }
+    if (!wakeWanted) {
+      try {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeWanted = true;
+        wakeBtn.textContent = '防息屏: 开';
+        wakeBtn.className = 'active';
+      } catch (e) { alert('防息屏开启失败：' + e.message); }
+    } else {
+      wakeWanted = false;
+      if (wakeLock) { await wakeLock.release(); wakeLock = null; }
+      wakeBtn.textContent = '防息屏: 关';
+      wakeBtn.className = '';
+    }
+  });
+  document.addEventListener('visibilitychange', async () => {
+    if (wakeWanted && document.visibilityState === 'visible' && 'wakeLock' in navigator) {
+      try { wakeLock = await navigator.wakeLock.request('screen'); } catch {}
+    }
+  });
+
+  calibFullBtn.addEventListener('click', () => startCalibration('full'));
+  calibTodayBtn.addEventListener('click', () => startCalibration('today'));
+  switchBaseBtn.addEventListener('click', () => {
+    useFullBase = !useFullBase;
+    cleanTicks = 0;
+    updateBaseText();
+  });
+  clearBaseBtn.addEventListener('click', () => {
+    fullBase = null;
+    try { localStorage.removeItem(LS_KEY); } catch {}
+    useFullBase = false;
+    updateButtons();
+  });
+
+  threshSlider.addEventListener('input', e => {
+    restThreshold = Number(e.target.value);
+    threshLabel.textContent = restThreshold + '%';
+    threshMarker.style.left = restThreshold + '%';
+    drawChart();
+  });
+
+  $('resetBtn').addEventListener('click', () => resetSessionData());
+  $('pngBtn').addEventListener('click', () => {
+    const a = document.createElement('a');
+    a.download = `muse-session-${Date.now()}.png`;
+    a.href = canvas.toDataURL('image/png');
+    a.click();
+  });
+  $('csvBtn').addEventListener('click', () => {
+    const rows = ['sec,focus,fatigue,stamina,artifact'];
+    history.forEach(h => rows.push(`${h.sec},${h.focus},${h.fatigue},${h.stamina},${h.bad ? 1 : 0}`));
+    const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.download = `muse-session-${Date.now()}.csv`;
+    a.href = URL.createObjectURL(blob);
+    a.click();
+  });
+
+  window.addEventListener('resize', drawChart);
+  updateButtons();
+  drawChart();
+})();
+</script>
+</body>
+</html>
