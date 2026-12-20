@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  NeuroSkill · Muse 2 完整复刻 + 人话解读 & 真实精力血条 (V9)
+  NeuroSkill · Muse 2 完整复刻 + 三层坐标定位 & 真实续航血条 (V9.1)
   Core DSP & metrics ported from NeuroSkill (https://github.com/NeuroSkill-com/skill)
   SPDX-License-Identifier: GPL-3.0-only
 -->
@@ -8,7 +8,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>NeuroSkill · Muse 2 完整版 (V9)</title>
+<title>NeuroSkill · Muse 2 完整版 (V9.1)</title>
 <style>
   :root {
     --bg: #0b0e14;
@@ -79,7 +79,7 @@
   .tab-panel { display: none; flex-direction: column; gap: 10px; }
   .tab-panel.show { display: flex; }
 
-  /* 1. 顶部 Skill 标题条 + 电量条 + 4路信号灯（1:1 复刻截图） */
+  /* 顶部 Skill 标题 + 电量条 + 4路信号灯 */
   .brand-ring {
     width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--green);
     display: inline-flex; align-items: center; justify-content: center;
@@ -95,24 +95,39 @@
   .s-dot.fair { background: var(--amber); }
   .s-dot.poor { background: var(--red); }
 
-  /* 2. 人话解读 + 真实连续精力血条卡 */
+  /* V9.1 升级：人话解读 + 三层坐标定位 + 带生理上限的本轮续航条 */
   .human-card {
     background: linear-gradient(135deg, #131c2e, #111622);
     border: 1px solid #2b3c5c; border-radius: 13px; padding: 13px 14px;
-    display: flex; flex-direction: column; gap: 9px;
+    display: flex; flex-direction: column; gap: 10px;
   }
   .human-card.st-good { border-color: rgba(34,197,94,0.55); }
   .human-card.st-warn { border-color: rgba(245,158,11,0.6); }
-  .human-card.st-bad  { border-color: rgba(239,68,68,0.65); }
+  .human-card.st-bad  { border-color: rgba(239,68,68,0.68); }
   .verdict-title { font-size: 17px; font-weight: 800; line-height: 1.25; }
   .verdict-sub { font-size: 12px; color: #cbd5e1; margin-top: 2px; }
 
-  .hp-wrap { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; }
-  .hp-track { position: relative; width: 100%; height: 14px; background: #1e293b; border-radius: 99px; overflow: hidden; margin: 6px 0 4px; }
-  .hp-fill { height: 100%; width: 100%; border-radius: 99px; transition: width 0.5s ease, background-color 0.35s; }
-  .hp-mark { position: absolute; left: 25%; top: 0; bottom: 0; width: 2px; background: rgba(255,255,255,0.75); }
+  .pos-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+  @media (max-width: 720px) { .pos-grid { grid-template-columns: 1fr; } }
+  .pos-box {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px;
+    display: flex; flex-direction: column; gap: 3px;
+  }
+  .pos-lbl { font-size: 10.5px; color: var(--muted); font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+  .pos-val { font-size: 14px; font-weight: 800; color: #f8fafc; font-variant-numeric: tabular-nums; }
+  .pos-sub { font-size: 11px; color: var(--muted); }
 
-  /* 3. FOCUS / RELAXATION / ENGAGEMENT 三联进度卡（复刻图1/图2） */
+  .hp-wrap { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; }
+  .hp-track { position: relative; width: 100%; height: 16px; background: #1e293b; border-radius: 99px; overflow: hidden; margin: 6px 0 4px; }
+  .hp-cap-shade {
+    position: absolute; top: 0; bottom: 0; right: 0; width: 0%;
+    background: repeating-linear-gradient(45deg, rgba(239,68,68,0.16), rgba(239,68,68,0.16) 5px, rgba(15,23,42,0.5) 5px, rgba(15,23,42,0.5) 10px);
+    border-left: 2px dashed rgba(248,113,113,0.85); transition: width 0.5s ease; pointer-events: none; z-index: 2;
+  }
+  .hp-fill { height: 100%; width: 100%; border-radius: 99px; transition: width 0.5s ease, background-color 0.35s; position: relative; z-index: 1; }
+  .hp-mark { position: absolute; left: 25%; top: 0; bottom: 0; width: 2px; background: rgba(255,255,255,0.75); z-index: 3; }
+
+  /* FOCUS / RELAXATION / ENGAGEMENT 三联进度卡 */
   .tri-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   @media (max-width: 560px) { .tri-grid { grid-template-columns: 1fr; } }
   .tri-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 11px 12px; }
@@ -123,12 +138,12 @@
   .hfill { height: 100%; width: 0%; border-radius: 99px; transition: width 0.25s ease; }
   .tri-f { font-size: 10px; color: #64748b; margin-top: 5px; font-family: ui-monospace, monospace; }
 
-  /* 4. FRONTAL ALPHA ASYMMETRY 双向紫条（复刻图1/图2） */
+  /* FAA 双向紫条 */
   .faa-track { position: relative; width: 100%; height: 8px; background: #1e293b; border-radius: 99px; overflow: hidden; margin: 7px 0 4px; }
   .faa-mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: #64748b; z-index: 2; }
   .faa-bar { position: absolute; top: 0; bottom: 0; background: linear-gradient(90deg, #9333ea, #c084fc); border-radius: 99px; transition: left 0.25s, width 0.25s; }
 
-  /* 5. EEG INDICES & PPG METRICS 两列彩色进度条列表（1:1 复刻图1/图2/图3） */
+  /* 两列彩色进度条列表 */
   .idx-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 14px; }
   @media (max-width: 520px) { .idx-grid { grid-template-columns: 1fr; } }
   .idx-item { display: flex; flex-direction: column; gap: 4px; }
@@ -138,20 +153,16 @@
   .idx-bar { width: 100%; height: 5px; background: #1e293b; border-radius: 99px; overflow: hidden; }
   .idx-fill { height: 100%; width: 0%; border-radius: 99px; transition: width 0.25s ease; }
 
-  /* 6. COMPOSITE SCORES 三列条（复刻图2/图3） */
   .comp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
   @media (max-width: 560px) { .comp-grid { grid-template-columns: 1fr; } }
 
-  /* 7. 画布 */
   .canvas-box { width: 100%; height: 220px; margin-top: 8px; }
   .ppg-canvas-box { width: 100%; height: 145px; margin-top: 6px; }
   canvas { width: 100%; height: 100%; display: block; background: #070a10; border-radius: 9px; border: 1px solid var(--border); }
 
-  /* 5 频段紧凑条 */
   .bands-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 8px; }
   .b5 { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 6px 7px; font-size: 11px; }
 
-  /* 场次 & 对比 & 弹窗 */
   .sess-list { display: flex; flex-direction: column; gap: 7px; max-height: 300px; overflow-y: auto; }
   .sess-item { background: var(--card2); border-radius: 10px; padding: 9px 11px; font-size: 12px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
   table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
@@ -178,28 +189,26 @@
 <div id="toast" class="toast"></div>
 
 <div class="wrap">
-  <!-- 顶部 Skill 标题 + 电量条 + 4路信号质量（1:1 复刻截图顶部） -->
+  <!-- 顶部 Skill 标题 + 电量条 + 4路信号灯 -->
   <div class="card">
     <div class="row-between">
       <div class="row-gap">
         <span class="brand-ring"><i></i></span>
-        <strong style="font-size:16px">Skill · Muse 2</strong>
+        <strong style="font-size:16px">Skill · Muse 2 <span style="font-size:11px;color:var(--blue);font-weight:700">V9.1</span></strong>
         <span id="musePill" class="pill">DISCONNECTED</span>
         <span id="calibBadge" class="pill">未校准</span>
       </div>
       <div class="row-gap">
-        <button id="openCalibBtn" title="NeuroSkill同款：睁眼10秒/闭眼10秒×3轮">睁闭眼校准</button>
+        <button id="openCalibBtn" title="睁眼10秒/闭眼10秒×3轮">睁闭眼校准</button>
         <button id="quickMuseBtn" class="primary">连 Muse 2</button>
         <button id="quickDemoBtn">演示</button>
       </div>
     </div>
-    <!-- 官方同款 BATTERY 电量长条 -->
     <div class="bat-row">
       <span class="muted" style="font-weight:700;letter-spacing:0.6px;min-width:58px">BATTERY</span>
       <div class="bat-track"><div id="batFill" class="bat-fill"></div></div>
       <span id="batTxt" class="muted" style="font-weight:700;min-width:34px;text-align:right">--%</span>
     </div>
-    <!-- 官方同款 SIGNAL TP9 / AF7 / AF8 / TP10 -->
     <div class="sig-row">
       <span class="muted" style="font-weight:700;letter-spacing:0.6px">SIGNAL</span>
       <span class="sig-item"><i id="sd0" class="s-dot"></i>TP9 <span id="st0" class="muted">--</span></span>
@@ -210,15 +219,15 @@
     </div>
   </div>
 
-  <!-- ==================== 分页 1：NeuroSkill 完整面板 + 人话解读 ==================== -->
+  <!-- ==================== 分页 1：NeuroSkill 完整面板 + 三层坐标定位 ==================== -->
   <section id="tab-dash" class="tab-panel show">
 
-    <!-- 顶置：人话状态解读 + 真实连续精力血条（清醒即慢耗，点开始学习锚定本场基线） -->
+    <!-- 顶置：人话解读 + 三层定位 + 真实单轮续航血条（带生理上限 & 摘下自动回血） -->
     <div id="humanCard" class="human-card">
       <div class="row-between">
         <div>
           <div id="verdictTitle" class="verdict-title">等待连接 Muse 2（可先点右上角「演示」体验）</div>
-          <div id="verdictSub" class="verdict-sub">连上后实时把下面 60 项 NeuroSkill 参数翻译成人话；建议先做一次 75 秒「睁闭眼校准」定准个人标尺。</div>
+          <div id="verdictSub" class="verdict-sub">V9.1 已分离「今日水平 / 此刻相对今日 / 本轮续航」，并加入生理上限与摘下自动回血。</div>
         </div>
         <div class="row-gap">
           <button id="studyBtn" class="green">▶ 开始学习</button>
@@ -226,24 +235,46 @@
         </div>
       </div>
 
+      <!-- 三层坐标定位格 -->
+      <div class="pos-grid">
+        <div class="pos-box">
+          <div class="pos-lbl"><span>① 今日 vs 个人历史</span><span id="posDayTag" class="pill">积累中</span></div>
+          <div id="posDayVal" class="pos-val">等待有效数据</div>
+          <div id="posDaySub" class="pos-sub">攒够 3 天自动对比 APF / RMSSD / 清醒度</div>
+        </div>
+        <div class="pos-box">
+          <div class="pos-lbl"><span>② 此刻 vs 今日最佳</span><span id="posTodayTag" class="pill">测峰中</span></div>
+          <div id="posTodayVal" class="pos-val">采集中...</div>
+          <div id="posTodaySub" class="pos-sub">持续 1–2 分钟干净高态将自动更新今日最佳</div>
+        </div>
+        <div class="pos-box">
+          <div class="pos-lbl"><span>③ 今日累计用脑</span><span id="posLoadTag" class="pill">4点换日</span></div>
+          <div id="posLoadVal" class="pos-val">学习 0 分</div>
+          <div id="posLoadSub" class="pos-sub">清醒佩戴 0 分 · 摘下/闭眼均可回血</div>
+        </div>
+      </div>
+
+      <!-- 本轮续航血条（右侧红斜线区 = 当前实测生理上限，杜绝残血还显示满血） -->
       <div class="hp-wrap">
         <div class="row-between">
           <div class="row-gap">
-            <span style="font-size:12px;font-weight:700">大脑精力血条</span>
-            <strong id="hpNum" style="font-size:20px;color:var(--emerald);font-variant-numeric:tabular-nums">100%</strong>
-            <span id="hpModeTag" class="pill">清醒慢耗待机</span>
+            <span style="font-size:12px;font-weight:700">本轮续航血条</span>
+            <strong id="hpNum" style="font-size:21px;color:var(--emerald);font-variant-numeric:tabular-nums">100%</strong>
+            <span id="hpCapTag" class="pill">生理上限 100%</span>
+            <span id="hpModeTag" class="pill">待机</span>
           </div>
-          <span id="hpRateTxt" class="muted">戴上即随清醒状态真实消耗 · 休息才回血</span>
+          <span id="hpRateTxt" class="muted">脱下休息自动回血(+1.2%/分) · 戴着闭眼更快</span>
         </div>
         <div class="hp-track">
           <div id="hpFill" class="hp-fill" style="width:100%;background:var(--emerald)"></div>
+          <div id="hpCapShade" class="hp-cap-shade" style="width:0%"></div>
           <div class="hp-mark" title="25% 建议休整线"></div>
         </div>
-        <div id="sessionAnchorLine" class="muted">未开启正式学习场次（平时戴着刷屏/发呆也会按真实脑耗缓慢扣血；点「▶ 开始学习」将以那一刻为本场起跑基线）</div>
+        <div id="sessionAnchorLine" class="muted">平时清醒佩戴温和慢耗；点「▶ 开始学习」锚定本轮起跑基线；脱下头环超过 2 分钟再戴回自动回血。</div>
       </div>
     </div>
 
-    <!-- 1:1 复刻图1/图2：FOCUS / RELAXATION / ENGAGEMENT 三联进度卡 -->
+    <!-- FOCUS / RELAXATION / ENGAGEMENT 三联进度卡 -->
     <div class="tri-grid">
       <div class="tri-card">
         <div class="tri-lbl"><i class="sec-dot" style="background:#38bdf8"></i>FOCUS · 专注</div>
@@ -265,10 +296,10 @@
       </div>
     </div>
 
-    <!-- 1:1 复刻图1/图2：FRONTAL ALPHA ASYMMETRY 双向紫条 -->
+    <!-- FRONTAL ALPHA ASYMMETRY 双向紫条 -->
     <div class="card">
       <div class="row-between">
-        <div class="sec-hdr" style="margin:0"><i class="sec-dot" style="background:var(--purple)"></i>FRONTAL ALPHA ASYMMETRY · 额叶 α 不对称（趋近/回避情绪）</div>
+        <div class="sec-hdr" style="margin:0"><i class="sec-dot" style="background:var(--purple)"></i>FRONTAL ALPHA ASYMMETRY · 额叶 α 不对称</div>
         <strong id="v-faa" style="color:#c084fc;font-size:13px;font-variant-numeric:tabular-nums">--</strong>
       </div>
       <div class="faa-track"><div class="faa-mid"></div><div id="b-faa" class="faa-bar" style="left:50%;width:0%"></div></div>
@@ -279,13 +310,13 @@
       </div>
     </div>
 
-    <!-- 多视图实时画布：4通道波形 / 原始频谱瀑布 / 趋势 + 5频段柱 -->
+    <!-- 多视图实时画布 + 5频段 -->
     <div class="card">
       <div class="row-between">
         <div class="row-gap">
           <button class="view-btn on" data-view="wave">4通道脑电波形</button>
           <button class="view-btn" data-view="spec">频谱瀑布(0-50Hz)</button>
-          <button class="view-btn" data-view="trend">血条与状态走势</button>
+          <button class="view-btn" data-view="trend">续航与状态走势</button>
         </div>
         <div class="row-gap">
           <button id="smoothBtn" style="font-size:11px;padding:3px 8px;">平滑: 轻柔</button>
@@ -302,7 +333,7 @@
       </div>
     </div>
 
-    <!-- 1:1 复刻图2/图3：COMPOSITE SCORES 三列彩色条 -->
+    <!-- COMPOSITE SCORES -->
     <div class="card">
       <div class="sec-hdr"><i class="sec-dot" style="background:var(--indigo)"></i>COMPOSITE SCORES · 综合状态分</div>
       <div class="comp-grid">
@@ -321,13 +352,13 @@
       </div>
     </div>
 
-    <!-- 1:1 复刻图1/图2：EEG INDICES 全部 22 项直接展开的彩色进度条 -->
+    <!-- EEG INDICES 全展开 -->
     <div class="card">
       <div class="sec-hdr"><i class="sec-dot" style="background:#38bdf8"></i>EEG INDICES · 脑电底层特征谱（全展开）</div>
       <div class="idx-grid" id="eegIndicesGrid"></div>
     </div>
 
-    <!-- 1:1 复刻图3：EVENTS + HEAD POSE -->
+    <!-- EVENTS & HEAD POSE -->
     <div class="card">
       <div class="sec-hdr"><i class="sec-dot" style="background:var(--pink)"></i>EVENTS · 眨眼与咬牙事件</div>
       <div class="idx-grid">
@@ -348,7 +379,7 @@
       </div>
     </div>
 
-    <!-- 1:1 复刻图3：PPG METRICS + PPG OPTICAL 三色脉搏波 + IMU 原始值 -->
+    <!-- PPG METRICS + PPG OPTICAL + IMU -->
     <div class="card">
       <div class="sec-hdr"><i class="sec-dot" style="background:#fb7185"></i>PPG METRICS · 额头光感心血管与压力</div>
       <div class="idx-grid" id="ppgMetricsGrid"></div>
@@ -370,14 +401,15 @@
     </div>
   </section>
 
-  <!-- ==================== 分页 2：场次记录、A/B 对比与 AI 导出 ==================== -->
+  <!-- ==================== 分页 2：场次记录、跨天对比与 AI 导出 ==================== -->
   <section id="tab-sessions" class="tab-panel">
     <div class="card">
       <div class="row-between">
-        <span style="font-size:14px;font-weight:700">今日精力血条管理（凌晨 4:00 自动满血换日）</span>
-        <button id="resetHpBtn" style="font-size:11.5px;padding:4px 9px;">重置今日血条为 100%</button>
+        <span style="font-size:14px;font-weight:700">本轮续航与每日档案（凌晨 4:00 换日）</span>
+        <button id="resetHpBtn" style="font-size:11.5px;padding:4px 9px;">重置本轮续航</button>
       </div>
       <div id="todaySummaryTxt" class="muted" style="margin-top:5px"></div>
+      <div id="dayHistoryTableWrap" style="margin-top:6px"></div>
     </div>
 
     <div class="card">
@@ -432,7 +464,7 @@
         <button id="wakeBtn">防息屏: 关</button>
         <button id="demoBtn2">演示模式</button>
       </div>
-      <div id="museLog" class="log-box">V9 完整复刻 NeuroSkill 桌面版视觉与 skill-eeg 全管线，并叠加睁闭眼个人标尺、人话解读与真实连续血条。</div>
+      <div id="museLog" class="log-box">V9.1 已升级：本轮续航血条引入实测生理天花板与摘下自动回血，并新增「今日 vs 历史」和「此刻 vs 今日最佳」定位。</div>
     </div>
 
     <div class="card">
@@ -443,7 +475,7 @@
           <button id="clearCalibBtn">清除校准</button>
         </div>
       </div>
-      <div id="calibInfoBox" class="log-box">尚未完成「睁眼10秒 / 闭眼10秒 × 3轮」校准。校准后人话解读将精准对比你自己的睁眼基准与 α 反应率。</div>
+      <div id="calibInfoBox" class="log-box">尚未完成「睁眼10秒 / 闭眼10秒 × 3轮」校准。</div>
     </div>
 
     <div class="card">
@@ -459,7 +491,7 @@
   <button class="nav-btn" data-tab="setup">设备与校准</button>
 </nav>
 
-<!-- 1:1 复刻图4：Skill - Calibration 睁闭眼 3 轮校准弹窗（带柔和提示音，闭眼无需看屏） -->
+<!-- 睁闭眼 3 轮校准弹窗 -->
 <div id="calibModal" class="modal-bg">
   <div class="modal" style="text-align:center">
     <div class="row-between">
@@ -470,8 +502,8 @@
       <div style="font-size:34px;margin:4px 0">🎯</div>
       <strong style="font-size:16px">睁眼 / 闭眼个人标尺校准</strong>
       <p class="muted" style="margin:8px 0 12px;line-height:1.55">
-        严格采用 NeuroSkill 原版节奏：<b style="color:#7dd3fc">睁眼 10 秒</b> 与 <b style="color:#c084fc">闭眼 10 秒</b> 交替，中间各休息 5 秒，共 3 轮（约 75 秒）。<br>
-        每次切换都会响一声柔和提示音（高音=睁眼，低音=闭眼），闭眼时不用看屏幕。
+        <b style="color:#7dd3fc">睁眼 10 秒</b> 与 <b style="color:#c084fc">闭眼 10 秒</b> 交替，中间各休息 5 秒，共 3 轮（约 75 秒）。<br>
+        高音提示睁眼、低音提示闭眼，闭眼时不用看屏幕。
       </p>
       <button id="startCalibRunBtn" class="primary" style="width:100%;padding:10px">Start Calibration · 开始校准</button>
     </div>
@@ -538,7 +570,6 @@
   const HEAD_POSE_GESTURE_WINDOW_S = 0.6, HEAD_POSE_GESTURE_REFRACTORY_S = 1.0;
   const PPG_IBI_MIN_S = 0.3, PPG_IBI_MAX_S = 2.0;
 
-  // Muse 2 BLE UUIDs (含完整 3 路 PPG 光学通道: Ambient / IR / Red)
   const MUSE_SERVICE = 0xfe8d;
   const CONTROL_UUID = '273e0001-4c4d-454d-96be-f03bac821358';
   const EEG_UUIDS = [
@@ -573,12 +604,12 @@
   }
   function toast(msg) {
     const el = $('toast'); el.textContent = msg; el.style.display = 'block';
-    clearTimeout(toast._t); toast._t = setTimeout(() => { el.style.display = 'none'; }, 2400);
+    clearTimeout(toast._t); toast._t = setTimeout(() => { el.style.display = 'none'; }, 2800);
   }
   function logMuse(msg) {
     const el = $('museLog');
     const line = `[${nowStr()}] ${msg}`;
-    const prev = el.textContent.startsWith('V9') ? [] : el.textContent.split('\n').slice(-15);
+    const prev = el.textContent.startsWith('V9.1') ? [] : el.textContent.split('\n').slice(-15);
     el.textContent = [...prev, line].join('\n'); el.scrollTop = el.scrollHeight;
   }
   function playBeep(freq = 440, durMs = 160) {
@@ -595,7 +626,7 @@
     } catch {}
   }
 
-  /* ==================== 2. 动态生成 1:1 官方配色列表 DOM ==================== */
+  /* ==================== 2. 彩色进度条列表 DOM ==================== */
   const EEG_IDX_DEFS = [
     ['tar', 'TAR (θ/α)', '#f59e0b', v => v.toFixed(2), v => c01(v / 5) * 100],
     ['bar', 'BAR (β/α)', '#38bdf8', v => v.toFixed(2), v => c01(v / 5) * 100],
@@ -989,7 +1020,6 @@
         alphaAbsS += ap[2]; sefS += sef95Fn(psdSc, binHz); scS += centroidFn(psdSc, binHz);
       }
 
-      // Jaw clench burst detector (temporal TP9/TP10 30-100Hz EMG burst, non-freezing)
       if (tempGammaCnt > 0) {
         const tg = tempGammaSum / tempGammaCnt;
         this.clenchBase = this.snapCount < 8 ? tg : (this.clenchBase * 0.96 + Math.min(tg, this.clenchBase * 2.5) * 0.04);
@@ -1155,7 +1185,7 @@
     }
   }
 
-  /* ==================== 6. 三通道 PPG 光学与 HRV/SpO2/呼吸率/LF-HF ==================== */
+  /* ==================== 6. 三通道 PPG 光学与 HRV ==================== */
   class Bq1 {
     constructor(type, f0, q, fs) {
       const w0=2*Math.PI*f0/fs, c=Math.cos(w0), s=Math.sin(w0), a=s/(2*q);
@@ -1222,32 +1252,21 @@
       const rmssd = Math.sqrt(sq / Math.max(1, ms.length-1));
       const pnn50 = (nn50 / Math.max(1, ms.length-1)) * 100;
 
-      // Baevsky Stress Index
       let si = null;
       if (ms.length >= 8) {
         const bins = {}; for (const v of ms) { const b=Math.floor(v/50)*50; bins[b]=(bins[b]||0)+1; }
         let mBin=800, mCnt=0; for (const [b,c] of Object.entries(bins)) if (c>mCnt){mCnt=c;mBin=Number(b)+25;}
         si = ((mCnt/ms.length)*100) / (2 * (mBin/1000) * Math.max(0.02, (sorted[sorted.length-1]-sorted[0])/1000));
       }
-      // LF/HF & Respiratory Rate via irregular-time DFT on detrended IBI (requires >=16 beats)
       let lfhf = null, resp = null;
       if (this.ibis.length >= 16) {
-        const t0 = this.ibis[0].ts / 1000;
-        const ts = this.ibis.map(x => x.ts/1000 - t0);
-        const ys = ms.map(x => x - mean);
-        const pwrAt = f => {
-          let re=0, im=0;
-          for (let i=0;i<ts.length;i++) { const a = 2*Math.PI*f*ts[i]; re += ys[i]*Math.cos(a); im -= ys[i]*Math.sin(a); }
-          return re*re + im*im;
-        };
-        let lf=0, hf=0, bestRespF=0.22, bestRespP=-1;
+        const t0 = this.ibis[0].ts / 1000, ts = this.ibis.map(x => x.ts/1000 - t0), ys = ms.map(x => x - mean);
+        const pwrAt = f => { let re=0, im=0; for (let i=0;i<ts.length;i++){const a=2*Math.PI*f*ts[i]; re+=ys[i]*Math.cos(a); im-=ys[i]*Math.sin(a);} return re*re+im*im; };
+        let lf=0, hf=0, bestF=0.22, bestP=-1;
         for (let f=0.04; f<=0.15; f+=0.01) lf += pwrAt(f);
-        for (let f=0.15; f<=0.40; f+=0.01) {
-          const p = pwrAt(f); hf += p;
-          if (p > bestRespP) { bestRespP = p; bestRespF = f; }
-        }
+        for (let f=0.15; f<=0.40; f+=0.01) { const p=pwrAt(f); hf+=p; if (p>bestP){bestP=p;bestF=f;} }
         lfhf = hf > 1e-6 ? clamp(lf / hf, 0, 10) : 0;
-        resp = bestRespF * 60;
+        resp = bestF * 60;
       }
       const pi = this.dcIr > 100 ? (this.irEnv * 2.8 / this.dcIr) * 100 : null;
       let spo2 = null;
@@ -1259,11 +1278,12 @@
     }
   }
 
-  /* ==================== 7. 本地存储（IndexedDB 场次 + 每日血条 + 睁闭眼标尺） ==================== */
-  const DB_NAME = 'neuroskill_muse2_v8'; // 无缝承接 V8 记录
+  /* ==================== 7. 本地存储（无缝继承 V8/V9 场次 + 跨天日档案） ==================== */
+  const DB_NAME = 'neuroskill_muse2_v8';
   const LS_CFG = 'neuroskill_muse2_v9_cfg';
   const LS_CALIB = 'neuroskill_muse2_v9_calib';
-  const LS_HP = 'neuroskill_muse2_v9_hp';
+  const LS_HP = 'neuroskill_muse2_v91_hp';
+  const LS_DAYS = 'neuroskill_muse2_v91_days';
 
   let db = null, sessions = [];
   function openDb() {
@@ -1305,13 +1325,27 @@
   function saveCfg() { try { localStorage.setItem(LS_CFG, JSON.stringify(cfg)); } catch {} }
   function loadCalib() { try { return JSON.parse(localStorage.getItem(LS_CALIB) || 'null'); } catch { return null; } }
   function saveCalib(c) { try { if (c) localStorage.setItem(LS_CALIB, JSON.stringify(c)); else localStorage.removeItem(LS_CALIB); } catch {} }
+
+  function loadDaysMap() { try { return JSON.parse(localStorage.getItem(LS_DAYS) || '{}'); } catch { return {}; } }
+  function saveDaysMap() { try { localStorage.setItem(LS_DAYS, JSON.stringify(daysMap)); } catch {} }
+  function ensureDayProfile(dateKey) {
+    if (!daysMap[dateKey]) {
+      daysMap[dateKey] = {
+        date: dateKey, cleanMin: 0, studyMin: 0,
+        apfSum: 0, apfN: 0, rmssdSum: 0, rmssdN: 0, alertSum: 0, alertN: 0,
+        bestAlert: null, bestTime: null, bergerRatio: null
+      };
+    }
+    return daysMap[dateKey];
+  }
+
   function loadHpState() {
     const today = getLogicalDate();
     try {
       const s = JSON.parse(localStorage.getItem(LS_HP) || 'null');
       if (s && s.date === today && typeof s.hp === 'number') return s;
     } catch {}
-    return { date: today, hp: 100.0, awakeMin: 0, studyMin: 0, updatedAt: Date.now() };
+    return { date: today, hp: 100.0, updatedAt: Date.now() };
   }
   function saveHpState() {
     hpState.updatedAt = Date.now();
@@ -1319,10 +1353,12 @@
   }
 
   let cfg = loadCfg();
-  let personalCalib = loadCalib(); // { dateStr, open: { focus, relax, load, drowsy, alpha, apf }, closedAlpha, bergerRatio }
+  let personalCalib = loadCalib();
+  let daysMap = loadDaysMap();
   let hpState = loadHpState();
+  let todayProf = ensureDayProfile(getLogicalDate());
 
-  /* ==================== 8. 核心运行实例 & 真实血条逻辑 ==================== */
+  /* ==================== 8. 核心运行状态（V9.1 生理天花板 + 脱下回血 + 三层坐标） ==================== */
   const eegFilter = new EegFilter({ highPassHz: cfg.hpHz, lowPassHz: cfg.lpHz, notchHz: cfg.notchHz });
   const qualMon   = new QualityMonitor();
   const bandAn    = new BandAnalyzer();
@@ -1334,23 +1370,41 @@
   const waveBufs = [0,1,2,3].map(() => new Float32Array(WAVE_LEN));
   let wavePos = 0, specCols = [], trendPts = [];
   let activeView = 'wave', ema = null;
-  let lastSnapTs = 0, lastTrendTs = 0, lastUiTs = 0, lastDiagTs = 0, hpSaveTick = 0;
+  let lastSnapTs = 0, lastTrendTs = 0, lastUiTs = 0, lastDiagTs = 0, saveTick = 0;
+
+  // V9.1 慢速生理稳态缓存（用于生理上限 & 今日最佳追踪）
+  let slowDrowsy = null, slowWake = null, slowAlert = null;
+  let physCap = 100;
+  let peakRollBuf = []; // 1–2 分钟干净清醒分滚动窗（4 Hz * 60–120s）
+  let offHeadStartTs = null; // 记录脱下头环开始时刻
+  let offHeadCheckedOnConnect = false;
 
   let museDevice=null, museServer=null, museService=null, controlChar=null, ppgSubs=false;
   let isMuse=false, isDemo=false, demoTimer=null, rafId=null, wakeLock=null, wakeWanted=false;
   let lastAcc = [0,0,1], lastGyr = [0,0,0];
 
-  // 模式：平时清醒慢耗 / 学习模式（锁定起跑基线）/ 闭眼休息（回血）
   let restMode = false;
-  let studySess = null; // { startTs, startHp, anchor: { focus, load, drowsy, relax }, samples: [], goodChSum }
+  let studySess = null;
   let selRate = null;
-
-  // 睁闭眼 3 轮校准状态机
-  let calibRun = null; // { steps:[], idx:0, secLeft:10, timer:null, openBuf:[], closedAlphaBuf:[] }
+  let calibRun = null;
 
   function resetAllDsp() {
     eegFilter.reset(); qualMon.reset(); bandAn.reset(); artDet.reset(); headPose.reset(); ppgEng.reset();
-    waveBufs.forEach(b=>b.fill(0)); specCols.length = 0; ema = null; lastSnapTs = 0;
+    waveBufs.forEach(b=>b.fill(0)); specCols.length = 0; ema = null;
+    slowDrowsy = null; slowWake = null; slowAlert = null; peakRollBuf = [];
+    lastSnapTs = 0; offHeadStartTs = null; offHeadCheckedOnConnect = false;
+  }
+
+  function applyOffHeadRecovery(gapMin) {
+    if (gapMin < 2 || hpState.hp >= 99.5) return;
+    const gain = Math.min(58, gapMin * 1.2); // 脱下休息 30 分钟回血约 +36%
+    const before = hpState.hp;
+    hpState.hp = clamp(hpState.hp + gain, 0, 100);
+    const actual = Math.round(hpState.hp - before);
+    if (actual >= 2) {
+      saveHpState();
+      toast(`脱下休整 ${Math.round(gapMin)} 分钟，本轮续航自动回血 +${actual}%`);
+    }
   }
 
   function ingestEeg(ch, raw) {
@@ -1378,9 +1432,12 @@
   }
 
   function onSnapshot(snap, qList) {
-    // 跨凌晨 4:00 自动换日满血
     const today = getLogicalDate();
-    if (hpState.date !== today) { hpState = { date: today, hp: 100, awakeMin: 0, studyMin: 0, updatedAt: Date.now() }; saveHpState(); }
+    if (hpState.date !== today) {
+      hpState = { date: today, hp: 100, updatedAt: Date.now() };
+      todayProf = ensureDayProfile(today);
+      saveHpState(); saveDaysMap();
+    }
 
     const now = Date.now();
     const dtSec = lastSnapTs ? clamp((now - lastSnapTs) / 1000, 0.05, 1.0) : 0.25;
@@ -1393,15 +1450,15 @@
       : clamp(0.48*snap.relaxation + 0.30*lowBeta + 0.22*pose.stillness, 0, 100);
 
     const full = { ...snap, meditation, pose, art, ppg, qList };
+    const goodCh = qList.filter(x => x.q === 'good' || x.q === 'fair').length;
 
-    // 若在校准中，记录睁眼/闭眼纯净样本
-    if (calibRun && qList.filter(x => x.q === 'good' || x.q === 'fair').length >= 2) {
+    if (calibRun && goodCh >= 2) {
       const curStep = calibRun.steps[calibRun.idx];
       if (curStep.type === 'open') calibRun.openBuf.push(full);
       else if (curStep.type === 'closed') calibRun.closedAlphaBuf.push(full.absAlpha);
     }
 
-    // 轻柔显示平滑（避免 4Hz 数字闪瞎眼，同时保留原版响应）
+    // 轻柔显示平滑
     if (!ema) {
       ema = { focus: full.focus, relax: full.relaxation, engage: full.engagement, medit: full.meditation, load: full.cognitive_load, drowsy: full.drowsiness };
     } else {
@@ -1414,49 +1471,110 @@
       ema.drowsy += a * (full.drowsiness - ema.drowsy);
     }
 
-    // ===== 真实连续精力血条（戴上清醒即按真实状态消耗；休息才回血；摘下暂停） =====
-    const goodCh = qList.filter(x => x.q === 'good' || x.q === 'fair').length;
-    let ratePerMin = 0; // 负=掉血/分，正=回血/分
+    // ===== V9.1 核心 1：脱下头环 / 离场自动回血 =====
+    if (goodCh === 0) {
+      if (!offHeadStartTs) offHeadStartTs = now;
+    } else {
+      if (!offHeadCheckedOnConnect) {
+        offHeadCheckedOnConnect = true;
+        const disconnectGapMin = (now - (hpState.updatedAt || now)) / 60000;
+        applyOffHeadRecovery(disconnectGapMin);
+      }
+      if (offHeadStartTs) {
+        const offMin = (now - offHeadStartTs) / 60000;
+        offHeadStartTs = null;
+        applyOffHeadRecovery(offMin);
+      }
+    }
+
+    // ===== V9.1 核心 2：慢速生理稳态、生理天花板 & 今日最佳追踪 =====
+    const alertInst = clamp(0.45 * ema.focus + 0.35 * full.consciousness_wakefulness + 0.20 * (100 - ema.drowsy), 0, 100);
+    if (goodCh >= 1) {
+      if (slowDrowsy === null) {
+        slowDrowsy = ema.drowsy; slowWake = full.consciousness_wakefulness; slowAlert = alertInst;
+      } else {
+        // 约 30 秒时间常数的平滑稳态，用于消除瞬时抖动
+        const sa = 1 - Math.exp(-dtSec / 28);
+        slowDrowsy += sa * (ema.drowsy - slowDrowsy);
+        slowWake   += sa * (full.consciousness_wakefulness - slowWake);
+        slowAlert  += sa * (alertInst - slowAlert);
+      }
+
+      // 实测生理天花板：若持续慢波困倦明显高出基线，上限自动下压（不再出现92%血条+大脑想关机）
+      const refDrowsy = personalCalib ? personalCalib.open.drowsy : 38;
+      const dExcess   = Math.max(0, slowDrowsy - (refDrowsy + 8));
+      const wakeDef   = Math.max(0, 52 - slowWake);
+      const stressPen = (ppg && ppg.si != null && ppg.si > 320) ? 8 : 0;
+      physCap = clamp(Math.round(100 - dExcess * 1.25 - wakeDef * 0.45 - stressPen), 28, 100);
+
+      // 非休息且 >=2 路干净：累计今日跨天档案 + 今日最佳峰值
+      if (!restMode && goodCh >= 2) {
+        todayProf.cleanMin += dtSec / 60;
+        peakRollBuf.push(alertInst);
+        const maxRoll = isDemo ? 40 : 240; // 演示 10 秒 / 实测 60 秒干净窗定峰值
+        if (peakRollBuf.length > maxRoll) peakRollBuf.shift();
+        if (peakRollBuf.length >= (isDemo ? 24 : 160)) {
+          const medA = median(peakRollBuf);
+          if (todayProf.bestAlert === null || medA > todayProf.bestAlert + 1.2) {
+            const upgraded = todayProf.bestAlert !== null;
+            todayProf.bestAlert = Number(medA.toFixed(1));
+            todayProf.bestTime  = nowStr().slice(0, 5);
+            if (upgraded) toast(`状态反超！已刷新今日最佳 (${todayProf.bestTime})`);
+          }
+        }
+      }
+    }
+
+    // ===== V9.1 核心 3：本轮续航血条（单轮消耗 + 生理上限约束 + 休息回血） =====
+    let ratePerMin = 0;
     if (goodCh >= 1) {
       if (restMode) {
         const calm = ema.relax >= 45 || full.meditation >= 50 || (ppg && ppg.si != null && ppg.si < 180);
-        ratePerMin = calm ? 2.2 : 1.3;
+        ratePerMin = calm ? 2.4 : 1.5; // 戴着闭眼经实测放松，回血快于盲脱
         hpState.hp = clamp(hpState.hp + (ratePerMin / 60) * dtSec, 0, 100);
       } else {
-        // 基准：清醒稳态也会缓慢累积睡眠压力，高负荷/困倦/压力明显加速
         const refDrowsy = personalCalib ? personalCalib.open.drowsy : 38;
         const refLoad   = personalCalib ? personalCalib.open.load   : 50;
         const drowsyExcess = Math.max(0, (ema.drowsy - refDrowsy) / 30);
         const loadExcess   = Math.max(0, (ema.load - refLoad) / 35);
-        const stressAdd    = (ppg && ppg.si != null && ppg.si > 260) ? 0.45 : 0;
+        const stressAdd    = (ppg && ppg.si != null && ppg.si > 260) ? 0.35 : 0;
 
         if (studySess) {
-          // 正式学习：高效专注且不困不紧绷约 -0.7%/分；常规 ~-1.1%/分；高负荷+困倦硬扛最高 -2.8%/分
-          const base = (ema.focus >= 62 && drowsyExcess < 0.3 && loadExcess < 0.5) ? 0.72 : 1.05;
-          ratePerMin = -clamp(base + loadExcess * 0.65 + drowsyExcess * 1.15 + stressAdd, 0.55, 2.85);
-          hpState.studyMin += dtSec / 60;
+          // 单轮学习续航：高效专注 ~-0.65%/分（稳撑1.5小时+），常规 ~-1.0%/分，高负荷困倦硬扛 ~-2.4%/分
+          const base = (ema.focus >= 62 && drowsyExcess < 0.3 && loadExcess < 0.5) ? 0.65 : 1.0;
+          ratePerMin = -clamp(base + loadExcess * 0.55 + drowsyExcess * 0.95 + stressAdd, 0.55, 2.45);
+          todayProf.studyMin += dtSec / 60;
         } else {
-          // 非学习平时清醒：放松发呆约 -0.25%/分；普通活动/刷屏约 -0.5%~-1.0%/分（贴近现实！）
-          const freeBase = ema.relax >= 55 ? 0.25 : 0.48;
-          ratePerMin = -clamp(freeBase + loadExcess * 0.40 + drowsyExcess * 0.65 + stressAdd * 0.5, 0.20, 1.60);
+          // 非学习平时清醒：温和慢耗，贴合真实清醒累积，不会半小时把血扣光
+          const freeBase = ema.relax >= 55 ? 0.18 : 0.35;
+          ratePerMin = -clamp(freeBase + loadExcess * 0.25 + drowsyExcess * 0.45, 0.15, 1.0);
         }
-        hpState.awakeMin += dtSec / 60;
         hpState.hp = clamp(hpState.hp + (ratePerMin / 60) * dtSec, 0, 100);
+
+        // 若当前血条明显高于实测生理天花板（例如半夜刚戴上就是困倦态），平滑下拉对齐生理上限
+        if (hpState.hp > physCap + 2) {
+          const pullPerSec = (hpState.hp - physCap) > 15 ? 0.45 : 0.18;
+          hpState.hp = Math.max(physCap, hpState.hp - pullPerSec * dtSec);
+        }
       }
-      hpSaveTick++;
-      if (hpSaveTick >= 40) { hpSaveTick = 0; saveHpState(); }
+      saveTick++;
+      if (saveTick >= 32) { saveTick = 0; saveHpState(); saveDaysMap(); }
     }
 
-    // 学习场次起跑锚点（如果开始时还没数据，用前几秒补齐）
     if (studySess && !studySess.anchor && goodCh >= 1) {
       studySess.anchor = { focus: ema.focus, relax: ema.relax, load: ema.load, drowsy: ema.drowsy };
     }
 
-    // 每 2 秒写入走势与场次
+    // 每 2 秒写入走势、场次与今日跨天抗漂移均值
     if (now - lastTrendTs >= 2000) {
       lastTrendTs = now;
+      if (!restMode && goodCh >= 2) {
+        if (full.apf >= 7 && full.apf <= 13) { todayProf.apfSum += full.apf; todayProf.apfN++; }
+        if (ppg && ppg.rmssd > 5 && ppg.rmssd < 250) { todayProf.rmssdSum += ppg.rmssd; todayProf.rmssdN++; }
+        todayProf.alertSum += alertInst; todayProf.alertN++;
+      }
       const pt = {
-        ts: now, hp: Math.round(hpState.hp),
+        ts: now, hp: Math.round(hpState.hp), cap: physCap,
         focus: Math.round(ema.focus), relax: Math.round(ema.relax),
         load: Math.round(ema.load), drowsy: Math.round(ema.drowsy),
         medit: Math.round(ema.medit), wake: Math.round(full.consciousness_wakefulness),
@@ -1477,43 +1595,118 @@
     }
   }
 
-  /* ==================== 9. 人话状态翻译引擎 ==================== */
+  /* ==================== 9. 三层坐标定位 & 人话状态翻译 ==================== */
+  function renderThreePositions(full, goodCh) {
+    // ① 今日 vs 个人历史（需至少 3 个历史日且每日 >=3 分钟干净数据）
+    const curDate = todayProf.date;
+    const histDays = Object.values(daysMap).filter(d => d.date !== curDate && d.cleanMin >= 3 && d.alertN >= 30);
+    const tApf   = todayProf.apfN > 0 ? todayProf.apfSum / todayProf.apfN : null;
+    const tRmssd = todayProf.rmssdN > 0 ? todayProf.rmssdSum / todayProf.rmssdN : null;
+    const tAlert = todayProf.alertN > 0 ? todayProf.alertSum / todayProf.alertN : null;
+
+    if (histDays.length < 3) {
+      $('posDayTag').textContent = `积累 ${histDays.length}/3 天`; $('posDayTag').className = 'pill';
+      $('posDayVal').textContent = tAlert !== null ? `今日清醒均分 ${Math.round(tAlert)}` : '今日采集中...';
+      $('posDaySub').textContent = `APF ${tApf ? tApf.toFixed(1)+'Hz' : '--'} · RMSSD ${tRmssd ? Math.round(tRmssd)+'ms' : '--'}（攒够3天自动评今日档位）`;
+    } else {
+      const hAlert = median(histDays.map(d => d.alertSum / d.alertN));
+      const hApfArr = histDays.filter(d => d.apfN >= 20).map(d => d.apfSum / d.apfN);
+      const hApf = hApfArr.length ? median(hApfArr) : null;
+      const hRmArr = histDays.filter(d => d.rmssdN >= 15).map(d => d.rmssdSum / d.rmssdN);
+      const hRm = hRmArr.length ? median(hRmArr) : null;
+
+      let score = 0, clues = [];
+      if (tAlert !== null) {
+        const dA = tAlert - hAlert;
+        if (dA >= 6) score += 1; else if (dA <= -6) score -= 1;
+        clues.push(`清醒${dA>=0?'+':''}${Math.round(dA)}`);
+      }
+      if (tApf !== null && hApf !== null) {
+        const dF = tApf - hApf;
+        if (dF >= 0.35) score += 1; else if (dF <= -0.35) score -= 1;
+        clues.push(`APF ${dF>=0?'+':''}${dF.toFixed(1)}Hz`);
+      }
+      if (tRmssd !== null && hRm !== null && hRm > 5) {
+        const dR = (tRmssd - hRm) / hRm;
+        if (dR >= 0.12) score += 1; else if (dR <= -0.15) score -= 1;
+        clues.push(`HRV ${dR>=0?'+':''}${Math.round(dR*100)}%`);
+      }
+      if (score >= 1) {
+        $('posDayTag').textContent = '高于平日'; $('posDayTag').className = 'pill good';
+        $('posDayVal').textContent = '今日底盘偏佳';
+      } else if (score <= -1) {
+        $('posDayTag').textContent = '低于平日'; $('posDayTag').className = 'pill poor';
+        $('posDayVal').textContent = '今日底盘偏疲';
+      } else {
+        $('posDayTag').textContent = '平日正常'; $('posDayTag').className = 'pill blue';
+        $('posDayVal').textContent = '今日处于正常水平';
+      }
+      $('posDaySub').textContent = `对比近 ${histDays.length} 天：${clues.join(' · ')}`;
+    }
+
+    // ② 此刻 vs 今日最佳
+    if (todayProf.bestAlert !== null && slowAlert !== null) {
+      const pct = clamp(Math.round((slowAlert / Math.max(10, todayProf.bestAlert)) * 100), 0, 105);
+      const drop = Math.max(0, 100 - pct);
+      if (pct >= 93) {
+        $('posTodayTag').textContent = '峰值区'; $('posTodayTag').className = 'pill good';
+        $('posTodayVal').textContent = `接近今日最佳 (${Math.min(100, pct)}%)`;
+      } else if (pct >= 78) {
+        $('posTodayTag').textContent = `回落 ${drop}%`; $('posTodayTag').className = 'pill fair';
+        $('posTodayVal').textContent = `较今日最佳下滑 ${drop}%`;
+      } else {
+        $('posTodayTag').textContent = `低谷 -${drop}%`; $('posTodayTag').className = 'pill poor';
+        $('posTodayVal').textContent = `明显低于今日最佳 (-${drop}%)`;
+      }
+      $('posTodaySub').textContent = `今日最佳 ${Math.round(todayProf.bestAlert)} 分（刷新于 ${todayProf.bestTime}）`;
+    } else {
+      $('posTodayTag').textContent = '测峰中'; $('posTodayTag').className = 'pill';
+      $('posTodayVal').textContent = goodCh >= 2 ? `建档中 (${Math.min(100, Math.round(peakRollBuf.length / (isDemo ? 24 : 160) * 100))}%)` : '等待2路绿灯';
+      $('posTodaySub').textContent = '连续稳定佩戴约 1 分钟自动定出今日峰值';
+    }
+
+    // ③ 今日累计用脑
+    $('posLoadVal').textContent = `学习 ${Math.round(todayProf.studyMin)} 分`;
+    $('posLoadSub').textContent = `今日清醒佩戴 ${Math.round(todayProf.cleanMin)} 分 · 脱下/闭眼均可回血`;
+  }
+
   function buildHumanVerdict(full, goodCh, ratePerMin) {
     const f = Math.round(ema.focus), r = Math.round(ema.relax), ld = Math.round(ema.load), dr = Math.round(ema.drowsy);
     const hp = Math.round(hpState.hp);
 
-    if (goodCh === 0) return { cls: 'st-bad', t: '电极未贴紧 / 已摘下头环', s: '当前全部通道无有效信号，血条已自动暂停；拨开耳后头发轻按贴紧即可恢复。' };
-    if (goodCh === 1) return { cls: 'st-warn', t: '信号偏弱（仅 1 路有效）', s: '此时数值误差较大，建议微调红灯电极位置，让至少 2–3 路变绿。' };
-    if (restMode) return { cls: 'st-good', t: '闭眼休息 · 正在缓慢回血', s: `放松 ${r} · 冥想 ${Math.round(ema.medit)} · 回血速度约 +${ratePerMin.toFixed(1)}%/分，放松越稳回血越快。` };
+    if (goodCh === 0) {
+      const offSec = offHeadStartTs ? Math.round((Date.now() - offHeadStartTs) / 1000) : 0;
+      return { cls: 'st-bad', t: '头环已摘下 / 电极未贴紧', s: offSec >= 120 ? `已摘下休息 ${Math.round(offSec/60)} 分钟，重新戴上将自动为你回血。` : '暂停扣血中；若摘下超过 2 分钟休息，再戴回会自动回血。' };
+    }
+    if (goodCh === 1) return { cls: 'st-warn', t: '信号偏弱（仅 1 路有效）', s: '此时误差较大，建议微调红灯电极位置让至少 2–3 路变绿。' };
+    if (restMode) return { cls: 'st-good', t: '闭眼休息 · 经实测快速回血中', s: `放松 ${r} · 冥想 ${Math.round(ema.medit)} · 回血约 +${ratePerMin.toFixed(1)}%/分。` };
 
-    // 优先参考本人的睁眼基准（如有校准）
     const base = personalCalib ? personalCalib.open : { focus: 55, relax: 35, load: 50, drowsy: 40 };
     const dF = Math.round(f - base.focus), dD = Math.round(dr - base.drowsy), dL = Math.round(ld - base.load);
-    const calTag = personalCalib ? '（已对照你的睁眼标尺）' : '（未校准，按通用范围粗估）';
+    const calTag = personalCalib ? '（已按睁眼标尺）' : '（未校准粗估）';
     const stressHi = full.ppg && full.ppg.si != null && full.ppg.si > 280;
     const headDown = full.pose.pitch < -24;
 
     if (hp <= 25) {
-      return { cls: 'st-bad', t: '血条见底（≤25%）· 建议立刻休整', s: `今日连续消耗已深；此刻专注 ${f}、困倦 ${dr}，继续硬坐容易低效空转，建议闭眼歇 10 分钟。` };
+      return { cls: 'st-bad', t: '本轮续航见底（≤25%）· 建议暂停休整', s: `续航已跌破警戒线（生理上限 ${physCap}%）；此刻专注 ${f}、困倦 ${dr}，建议摘环歇 10–15 分钟再开下一轮。` };
     }
-    if (dr >= base.drowsy + 18 || dr >= 68) {
-      return { cls: 'st-bad', t: '慢波困倦明显抬头 · 大脑想关机', s: `困倦 ${dr}（较基准 ${dD>=0?'+':''}${dD}）· TAR=${full.tar.toFixed(2)}${headDown?' · 且检测到明显低头':''}，耗血极快，建议起身走动或短睡。` };
+    if (dr >= base.drowsy + 18 || dr >= 68 || physCap <= 60) {
+      return { cls: 'st-bad', t: '慢波困倦明显抬头 · 大脑发出关机信号', s: `困倦 ${dr}（较基准 ${dD>=0?'+':''}${dD}）已将续航上限压低至 ${physCap}%${headDown?' · 且明显低头':''}，此时硬学收益很低，建议休息或睡觉。` };
     }
     if ((ld >= base.load + 14 || ld >= 66) && (stressHi || dr >= base.drowsy + 8)) {
-      return { cls: 'st-warn', t: '高负荷硬扛 · 烧脑且偏紧绷', s: `认知负荷 ${ld}（较基准 ${dL>=0?'+':''}${dL}）${stressHi?` · PPG压力 ${Math.round(full.ppg.si)} 偏高`:''}，能学但掉血快，收完当前小节记得缓一口气。` };
+      return { cls: 'st-warn', t: '高负荷硬扛 · 烧脑且偏紧绷', s: `认知负荷 ${ld}（较基准 ${dL>=0?'+':''}${dL}）${stressHi?` · PPG压力 ${Math.round(full.ppg.si)} 偏高`:''}，耗血加速，收完小节记得缓一口气。` };
     }
     if (f >= base.focus + 6 || (f >= 60 && dr < 50)) {
-      return { cls: 'st-good', t: '专注在线 · 脑子已挂挡高效运转', s: `专注 ${f}（较基准 ${dF>=0?'+':''}${dF}）· 负荷 ${ld} · 困倦低(${dr}) · 头姿稳(${full.pose.stillness})${calTag}` };
+      return { cls: 'st-good', t: '专注在线 · 大脑高效运转中', s: `专注 ${f}（较基准 ${dF>=0?'+':''}${dF}）· 负荷 ${ld} · 困倦低(${dr}) · 续航消耗较慢${calTag}` };
     }
     if (r >= base.relax + 10 || (r >= 52 && f < 52 && dr < 55)) {
-      return { cls: 'st-good', t: '清醒放松态 · 没进入紧绷干活', s: `放松 ${r} 偏高、困倦 ${dr} 偏低：不是真累，属于舒缓放空或还没进入学习状态${calTag}` };
+      return { cls: 'st-good', t: '清醒放松态 · 未进入干活挡位', s: `放松 ${r} 偏高、困倦 ${dr} 偏低：不是真累，属于舒缓放空或还没进入学习状态${calTag}` };
     }
     return { cls: '', t: '平稳常规清醒态', s: `专注 ${f} · 放松 ${r} · 负荷 ${ld} · 困倦 ${dr} · 情绪 ${Math.round(full.mood)}${calTag}` };
   }
 
-  /* ==================== 10. 渲染完整 NeuroSkill 面板 ==================== */
+  /* ==================== 10. 渲染完整面板 ==================== */
   function renderAll(full, goodCh, ratePerMin) {
-    // 顶部 4 路信号灯
     const qLbl = { good: 'Good', fair: 'Fair', poor: 'Poor', no_signal: 'Off' };
     full.qList.forEach((x, i) => {
       $('sd' + i).className = 's-dot ' + (x.q === 'no_signal' ? '' : x.q);
@@ -1522,7 +1715,8 @@
     });
     $('inclTxt').textContent = `参与 ${full.includedCount}/4`;
 
-    // 人话解读 + 连续精力血条
+    renderThreePositions(full, goodCh);
+
     const v = buildHumanVerdict(full, goodCh, ratePerMin);
     $('humanCard').className = 'human-card ' + v.cls;
     $('verdictTitle').textContent = v.t;
@@ -1533,27 +1727,31 @@
     $('hpNum').style.color = hp <= 25 ? '#ef4444' : (hp <= 55 ? '#f59e0b' : '#10b981');
     $('hpFill').style.width = hp + '%';
     $('hpFill').style.backgroundColor = hp <= 25 ? '#ef4444' : (hp <= 55 ? '#f59e0b' : '#10b981');
+    $('hpCapShade').style.width = (100 - physCap) + '%';
+    $('hpCapTag').textContent = physCap < 95 ? `实测生理上限 ${physCap}%` : '生理上限正常';
+    $('hpCapTag').className = 'pill ' + (physCap <= 60 ? 'poor' : (physCap < 85 ? 'fair' : 'good'));
 
     if (restMode) {
-      $('hpModeTag').textContent = `休息回血 +${ratePerMin.toFixed(1)}%/分`; $('hpModeTag').className = 'pill good';
+      $('hpModeTag').textContent = `闭眼回血 +${ratePerMin.toFixed(1)}%/分`; $('hpModeTag').className = 'pill good';
     } else if (studySess) {
       const m = Math.floor((Date.now() - studySess.startTs) / 60000);
-      $('hpModeTag').textContent = `学习中 ${m}分 · ${ratePerMin.toFixed(1)}%/分`; $('hpModeTag').className = 'pill study';
+      $('hpModeTag').textContent = `本轮学习 ${m}分 · ${ratePerMin.toFixed(1)}%/分`; $('hpModeTag').className = 'pill study';
     } else if (goodCh === 0) {
-      $('hpModeTag').textContent = '摘下暂停'; $('hpModeTag').className = 'pill poor';
+      $('hpModeTag').textContent = '摘下暂停（满2分自动回血）'; $('hpModeTag').className = 'pill fair';
     } else {
-      $('hpModeTag').textContent = `清醒消耗 ${ratePerMin.toFixed(1)}%/分`; $('hpModeTag').className = 'pill blue';
+      $('hpModeTag').textContent = `清醒慢耗 ${ratePerMin.toFixed(1)}%/分`; $('hpModeTag').className = 'pill blue';
     }
-    $('hpRateTxt').textContent = `今日佩戴 ${Math.round(hpState.awakeMin)}分 · 学习 ${Math.round(hpState.studyMin)}分`;
 
     if (studySess && studySess.anchor) {
       const dHp = Math.round(hpState.hp - studySess.startHp);
       const dF  = Math.round(ema.focus - studySess.anchor.focus);
       const dD  = Math.round(ema.drowsy - studySess.anchor.drowsy);
       $('sessionAnchorLine').innerHTML =
-        `本场起跑基线：血条 <b>${studySess.startHp}%</b>（本场变化 <b>${dHp>=0?'+':''}${dHp}%</b>）· 较刚坐下时专注 <b>${dF>=0?'+':''}${dF}</b>、困倦 <b>${dD>=0?'+':''}${dD}</b>`;
+        `本轮起跑：<b>${studySess.startHp}%</b>（本轮变化 <b>${dHp>=0?'+':''}${dHp}%</b>）· 较刚坐下专注 <b>${dF>=0?'+':''}${dF}</b>、困倦 <b>${dD>=0?'+':''}${dD}</b>`;
     } else {
-      $('sessionAnchorLine').textContent = '非学习清醒态：平时戴着发呆或刷屏也会按真实脑耗慢速扣血；点「▶ 开始学习」将以那一刻为本场起跑基线。';
+      $('sessionAnchorLine').textContent = physCap < 85
+        ? `当前脑电检测到明显疲意，续航上限已自动封顶在 ${physCap}%（右侧红斜线区），避免残血误显示满血。`
+        : '平时清醒佩戴温和慢耗；点「▶ 开始学习」锚定本轮起跑基线；脱下休息满 2 分钟再戴回自动回血。';
     }
 
     // 3 大核心条
@@ -1562,33 +1760,32 @@
     $('v-relax').textContent = r;  $('b-relax').style.width = r + '%';
     $('v-engage').textContent = e; $('b-engage').style.width = e + '%';
 
-    // FAA 双向紫条
+    // FAA
     $('v-faa').textContent = (full.faa >= 0 ? '+' : '') + full.faa.toFixed(3);
-    const faaPct = clamp(full.faa / 1.5, -1, 1) * 50; // -50%..+50%
+    const faaPct = clamp(full.faa / 1.5, -1, 1) * 50;
     if (faaPct >= 0) { $('b-faa').style.left = '50%'; $('b-faa').style.width = faaPct + '%'; }
     else { $('b-faa').style.left = (50 + faaPct) + '%'; $('b-faa').style.width = (-faaPct) + '%'; }
 
-    // 5 频段条
+    // 5 频段
     for (const k of ['delta','theta','alpha','beta','gamma']) {
       const p = Math.round(full.rel[k] * 100);
       $('bp-' + k).textContent = p + '%'; $('bf-' + k).style.width = clamp(p * 1.4, 0, 100) + '%';
     }
 
-    // COMPOSITE SCORES
+    // COMPOSITE
     const md = Math.round(ema.medit), ld = Math.round(ema.load), dr = Math.round(ema.drowsy);
     $('v-medit').textContent = md;  $('b-medit').style.width = md + '%';
     $('v-load').textContent = ld;   $('b-load').style.width = ld + '%';
     $('v-drowsy').textContent = dr; $('b-drowsy').style.width = dr + '%';
 
-    // 全部 24 项 EEG INDICES 彩色进度条
+    // 24 项 EEG INDICES
     for (const [k, , , fmt, pctFn] of EEG_IDX_DEFS) {
-      const val = full[k];
-      if (val === undefined || val === null || !isFinite(val)) continue;
+      const val = full[k]; if (val === undefined || val === null || !isFinite(val)) continue;
       $('ei-' + k).textContent = fmt(val, full);
       $('eb-' + k).style.width = clamp(pctFn(val, full), 0, 100) + '%';
     }
 
-    // EVENTS
+    // EVENTS & HEAD POSE
     $('v-blinks').textContent = full.art.blinkCount;
     $('b-blinks').style.width = clamp((full.art.blinkCount % 50) * 2, 4, 100) + '%';
     $('v-blinkr').textContent = full.art.blinkRate.toFixed(1) + '/min';
@@ -1598,7 +1795,6 @@
     $('v-clenchr').textContent = full.clenchRate.toFixed(1) + '/min';
     $('b-clenchr').style.width = clamp(full.clenchRate / 15 * 100, 0, 100) + '%';
 
-    // HEAD POSE
     $('v-pitch').textContent = (full.pose.pitch >= 0 ? '+' : '') + full.pose.pitch.toFixed(1) + '°';
     $('b-pitch').style.width = clamp((full.pose.pitch + 60) / 120 * 100, 0, 100) + '%';
     $('v-roll').textContent  = (full.pose.roll >= 0 ? '+' : '') + full.pose.roll.toFixed(1) + '°';
@@ -1608,14 +1804,13 @@
     $('v-gest').textContent  = `${full.pose.nods} / ${full.pose.shakes}`;
     $('b-gest').style.width  = clamp(((full.pose.nods + full.pose.shakes) % 20) * 5, 0, 100) + '%';
 
-    // PPG METRICS
+    // PPG METRICS & OPTICAL & IMU
     const p = full.ppg;
     for (const [k, , , fmt, pctFn] of PPG_DEFS) {
       const val = p ? p[k] : null;
       $('pm-' + k).textContent = (val !== null && val !== undefined && isFinite(val)) ? fmt(val) : '--';
       $('pb-' + k).style.width = (val !== null && val !== undefined && isFinite(val)) ? clamp(pctFn(val), 0, 100) + '%' : '0%';
     }
-    // PPG Optical 原始数值 + IMU 原始值
     $('po-amb').textContent = Math.round(ppgEng.rawAmb) || '--';
     $('po-ir').textContent  = Math.round(ppgEng.rawIr) || '--';
     $('po-red').textContent = Math.round(ppgEng.rawRd) || '--';
@@ -1629,7 +1824,7 @@
     ).join('\n');
   }
 
-  /* ==================== 11. 两大实时画布（主画布 + PPG三色光学波） ==================== */
+  /* ==================== 11. 两大实时画布 ==================== */
   function startRenderLoop() {
     if (rafId) return;
     const loop = () => {
@@ -1681,15 +1876,20 @@
       for (const hz of [4, 8, 13, 30, 45]) ctx.fillText(hz + 'Hz', 4, H - (hz / SPEC_N_FREQ) * H + 3);
       return;
     }
-    // 血条与核心指标走势
     const pad = { l: 30, r: 10, t: 10, b: 20 }, cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
     const yOf = v => pad.t + ch * (1 - clamp(v, 0, 100) / 100);
     ctx.strokeStyle = 'rgba(148,163,184,0.13)'; ctx.fillStyle = '#94a3b8'; ctx.font = '10.5px sans-serif'; ctx.lineWidth = 1;
     for (let v = 0; v <= 100; v += 25) { const y = yOf(v); ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke(); ctx.fillText(v, 4, y + 4); }
-    if (trendPts.length < 2) { ctx.fillStyle='#64748b'; ctx.font='12px sans-serif'; ctx.fillText('绿粗=血条 · 蓝=专注 · 橙=负荷 · 红=困倦（每2秒更新）', pad.l+10, H/2); return; }
+    if (trendPts.length < 2) { ctx.fillStyle='#64748b'; ctx.font='12px sans-serif'; ctx.fillText('绿粗=续航 · 白虚=生理上限 · 蓝=专注 · 红=困倦（每2秒更新）', pad.l+10, H/2); return; }
     const pts = trendPts.slice(-300), xOf = i => pad.l + (i / (pts.length - 1)) * cw;
-    const drawL = (k, col, w) => { ctx.strokeStyle=col; ctx.lineWidth=w; ctx.beginPath(); pts.forEach((p,i)=>{const x=xOf(i),y=yOf(p[k]); if(i===0)ctx.moveTo(x,y); else ctx.lineTo(x,y);}); ctx.stroke(); };
-    drawL('drowsy', '#ef4444', 1.7); drawL('load', '#f59e0b', 1.7); drawL('focus', '#38bdf8', 2.0); drawL('hp', '#10b981', 3.0);
+    const drawL = (k, col, w, dash) => {
+      ctx.save(); if (dash) ctx.setLineDash(dash);
+      ctx.strokeStyle=col; ctx.lineWidth=w; ctx.beginPath();
+      pts.forEach((p,i)=>{const x=xOf(i),y=yOf(p[k]); if(i===0)ctx.moveTo(x,y); else ctx.lineTo(x,y);});
+      ctx.stroke(); ctx.restore();
+    };
+    drawL('cap', 'rgba(248,113,113,0.65)', 1.4, [4, 4]);
+    drawL('drowsy', '#ef4444', 1.7); drawL('load', '#f59e0b', 1.6); drawL('focus', '#38bdf8', 2.0); drawL('hp', '#10b981', 3.0);
   }
 
   function drawPpgCanvas() {
@@ -1698,7 +1898,6 @@
     const dpr = window.devicePixelRatio || 1, W = Math.floor(rect.width), H = Math.floor(rect.height);
     if (canvas.width !== W*dpr || canvas.height !== H*dpr) { canvas.width = W*dpr; canvas.height = H*dpr; }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-
     const rows = [
       { buf: ppgEng.bufAmb, pos: ppgEng.posA, col: '#94a3b8', lbl: 'Ambient' },
       { buf: ppgEng.bufIr,  pos: ppgEng.posI, col: '#818cf8', lbl: 'IR' },
@@ -1706,7 +1905,7 @@
     ];
     const rowH = H / 3; ctx.font = '10px monospace';
     rows.forEach((r, idx) => {
-      const top = idx * rowH, mid = top + rowH / 2;
+      const top = idx * rowH;
       ctx.fillStyle = r.col; ctx.fillText(r.lbl, 5, top + 12);
       let mn = Infinity, mx = -Infinity;
       for (let i = 0; i < 256; i++) { const v = r.buf[i]; if (v === 0) continue; if (v < mn) mn = v; if (v > mx) mx = v; }
@@ -1722,7 +1921,7 @@
     });
   }
 
-  /* ==================== 12. 1:1 官方「睁眼/闭眼 3 轮」校准流程 ==================== */
+  /* ==================== 12. 睁闭眼 3 轮校准流程 ==================== */
   function startCalibSequence() {
     if (!isMuse && !isDemo) { toast('请先连接 Muse 2（或点演示）再校准'); return; }
     const dAct = isDemo ? 3 : 10, dBrk = isDemo ? 2 : 5;
@@ -1734,8 +1933,7 @@
       if (l < 3) steps.push({ loop: l, type: 'break', dur: dBrk, title: '短暂休息', col: '#94a3b8', beep: 440, sub: '准备进入下一轮睁眼' });
     }
     calibRun = { steps, idx: 0, secLeft: steps[0].dur, timer: null, openBuf: [], closedAlphaBuf: [] };
-    $('calibIntro').style.display = 'none';
-    $('calibRun').style.display = 'flex';
+    $('calibIntro').style.display = 'none'; $('calibRun').style.display = 'flex';
     const renderStep = () => {
       const st = calibRun.steps[calibRun.idx];
       $('calibLoopPill').textContent = `第 ${st.loop} / 3 轮${isDemo ? ' (演示加速)' : ''}`;
@@ -1759,8 +1957,7 @@
   }
   function abortCalibSequence() {
     if (calibRun && calibRun.timer) clearInterval(calibRun.timer);
-    calibRun = null;
-    $('calibRun').style.display = 'none'; $('calibIntro').style.display = 'block';
+    calibRun = null; $('calibRun').style.display = 'none'; $('calibIntro').style.display = 'block';
   }
   function finishCalibSequence() {
     const ob = calibRun.openBuf, cb = calibRun.closedAlphaBuf;
@@ -1769,6 +1966,7 @@
     if (ob.length < 4) { toast('校准期间有效信号太少，请调紧电极后重试'); return; }
     const openAlpha = median(ob.map(x => x.absAlpha));
     const closedAlpha = cb.length ? median(cb) : openAlpha;
+    const berger = openAlpha > 1e-4 ? Number((closedAlpha / openAlpha).toFixed(2)) : 1.0;
     personalCalib = {
       dateStr: new Date().toLocaleString('zh-CN', { month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit' }),
       open: {
@@ -1780,11 +1978,11 @@
         apf: Number(median(ob.map(x => x.apf)).toFixed(1))
       },
       closedAlpha: Number(closedAlpha.toFixed(2)),
-      bergerRatio: openAlpha > 1e-4 ? Number((closedAlpha / openAlpha).toFixed(2)) : 1.0
+      bergerRatio: berger
     };
-    saveCalib(personalCalib);
-    syncCalibUi();
-    toast(`睁闭眼校准完成！闭眼 α 反应率 ${personalCalib.bergerRatio}×`);
+    todayProf.bergerRatio = berger;
+    saveCalib(personalCalib); saveDaysMap(); syncCalibUi();
+    toast(`睁闭眼校准完成！闭眼 α 反应率 ${berger}×`);
   }
   function syncCalibUi() {
     if (personalCalib) {
@@ -1793,14 +1991,14 @@
       $('calibInfoBox').textContent =
         `上次校准：${personalCalib.dateStr}\n` +
         `睁眼个人基线：专注 ${o.focus} ｜ 放松 ${o.relax} ｜ 负荷 ${o.load} ｜ 困倦 ${o.drowsy} ｜ APF ${o.apf} Hz\n` +
-        `闭眼 Berger 效应：睁眼 α=${o.alpha} µV² → 闭眼 α=${personalCalib.closedAlpha} µV²（反应率 ${personalCalib.bergerRatio}×，>1.2× 代表接触与脑电响应良好）`;
+        `闭眼 Berger 效应：睁眼 α=${o.alpha} µV² → 闭眼 α=${personalCalib.closedAlpha} µV²（反应率 ${personalCalib.bergerRatio}×）`;
     } else {
       $('calibBadge').textContent = '未校准'; $('calibBadge').className = 'pill';
-      $('calibInfoBox').textContent = '尚未完成「睁眼10秒 / 闭眼10秒 × 3轮」校准。建议戴稳后做一次，让人话解读精准贴合你本人。';
+      $('calibInfoBox').textContent = '尚未完成「睁眼10秒 / 闭眼10秒 × 3轮」校准。';
     }
   }
 
-  /* ==================== 13. Muse 2 BLE 连接（含完整 3 路 PPG 通道） ==================== */
+  /* ==================== 13. Muse 2 BLE 连接 ==================== */
   function encodeCmd(cmd) { const b = new TextEncoder().encode('X' + cmd + '\n'); b[0] = b.length - 1; return b; }
   async function sendCmd(cmd) {
     if (!controlChar) return;
@@ -1885,12 +2083,12 @@
       isMuse = true; await applyPreset();
       setMuseBtns('connected');
       $('musePill').textContent = 'CONNECTED · ' + (museDevice.name || 'Muse 2'); $('musePill').className = 'pill good';
-      logMuse('已连接 Muse 2，全量 NeuroSkill 面板运行中');
+      logMuse('已连接 Muse 2，V9.1 三层定位与续航引擎运行中');
       toast('Muse 2 已连接'); startRenderLoop();
     } catch (err) { logMuse('连接失败：' + (err.message || err)); setMuseBtns('idle'); }
   }
   function disconnectMuse() {
-    saveHpState();
+    saveHpState(); saveDaysMap();
     try { if (controlChar) sendCmd('h'); } catch {}
     try { if (museDevice && museDevice.gatt.connected) museDevice.gatt.disconnect(); } catch {}
     onMuseDisconnected();
@@ -1909,7 +2107,7 @@
     });
   }
 
-  /* ==================== 14. 全管线真实仿真演示 ==================== */
+  /* ==================== 14. 全管线仿真演示 ==================== */
   function startDemo() {
     if (isMuse) disconnectMuse();
     isDemo = true; resetAllDsp();
@@ -1922,8 +2120,8 @@
       const stage = (calibRun && calibRun.steps[calibRun.idx].type === 'closed') ? 1 : (Math.floor(tSec / 22) % 3);
       const aAmp = stage === 1 ? 28 : (stage === 0 ? 9 : 10);
       const bAmp = stage === 0 ? 20 : (stage === 1 ? 7 : 6);
-      const tAmp = stage === 2 ? 23 : (stage === 0 ? 9 : 8);
-      const dAmp = stage === 2 ? 17 : 6;
+      const tAmp = stage === 2 ? 25 : (stage === 0 ? 9 : 8);
+      const dAmp = stage === 2 ? 18 : 6;
       const blinkNow = (sIdx % 1100) < 32;
       for (let ch = 0; ch < 4; ch++) {
         const arr = new Float64Array(n), isF = ch===1||ch===2, chA = ch===2 ? aAmp*1.12 : aAmp;
@@ -1938,10 +2136,7 @@
         ingestEeg(ch, arr);
       }
       sIdx += n;
-      for (let i=0;i<3;i++) {
-        lastAcc = [Math.sin(tSec*0.3)*0.08, 0.03, 0.99]; lastGyr = [Math.cos(tSec*0.4)*1.4, 0.4, 0.2];
-        headPose.update(lastAcc, lastGyr);
-      }
+      for (let i=0;i<3;i++) { lastAcc=[Math.sin(tSec*0.3)*0.08,0.03,0.99]; lastGyr=[Math.cos(tSec*0.4)*1.4,0.4,0.2]; headPose.update(lastAcc, lastGyr); }
       const hrHz = stage === 1 ? 1.02 : (stage === 0 ? 1.24 : 1.08);
       for (let i=0;i<4;i++) {
         const tp = (pIdx++) / PPG_SAMPLE_RATE, ph = (tp * (hrHz + 0.06*Math.sin(2*Math.PI*0.23*tp))) % 1;
@@ -1951,7 +2146,7 @@
         ppgEng.pushRed(282000 + pulse*125 + (Math.random()-0.5)*10);
       }
     }, 62);
-    startRenderLoop(); toast('演示仿真已启动（完整跑过全部 DSP 管线）');
+    startRenderLoop(); toast('演示仿真已启动（完整跑过全部 DSP 与生理上限逻辑）');
   }
   function stopDemo() {
     abortCalibSequence(); isDemo = false; if (demoTimer) { clearInterval(demoTimer); demoTimer = null; }
@@ -1959,7 +2154,7 @@
     $('musePill').textContent = 'DISCONNECTED'; $('musePill').className = 'pill'; stopRenderLoop();
   }
 
-  /* ==================== 15. 场次保存、A/B 对比、AI 简报 ==================== */
+  /* ==================== 15. 场次保存、跨天档案、对比与导出 ==================== */
   function meanKey(arr, k) {
     const v = arr.map(x => x[k]).filter(x => x !== null && x !== undefined && isFinite(x));
     return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
@@ -1970,11 +2165,11 @@
     const avg = k => { const v = meanKey(pts, k); return v !== null ? Math.round(v) : null; };
     const drift = k => { const a = meanKey(h1, k), b = meanKey(h2, k); return (a!==null && b!==null && pts.length>=6) ? Math.round(b - a) : null; };
     return {
-      id: 'ns9_' + Date.now(), startIso: new Date(studySess.startTs).toISOString(), endIso: new Date().toISOString(),
+      id: 'ns91_' + Date.now(), startIso: new Date(studySess.startTs).toISOString(), endIso: new Date().toISOString(),
       durationMin: Number(((Date.now() - studySess.startTs) / 60000).toFixed(1)),
       avgIncludedCh: pts.length ? Number((studySess.goodChSum / pts.length).toFixed(2)) : 0,
       avgSnrDb: meanKey(pts, 'snr') !== null ? Number(meanKey(pts, 'snr').toFixed(1)) : null,
-      hpStart: studySess.startHp, hpEnd: Math.round(hpState.hp),
+      hpStart: studySess.startHp, hpEnd: Math.round(hpState.hp), capEnd: physCap,
       metrics: { focus: avg('focus'), relax: avg('relax'), load: avg('load'), drowsy: avg('drowsy'), medit: avg('medit'), wake: avg('wake'), mood: avg('mood'), hr: avg('hr'), rmssd: avg('rmssd'), si: avg('si') },
       halfDrift: { focus: drift('focus'), load: drift('load'), drowsy: drift('drowsy') },
       whoop: { recovery: $('recIn').value?Number($('recIn').value):null, rhr: $('rhrIn').value?Number($('rhrIn').value):null, strain: $('strainIn').value?Number($('strainIn').value):null },
@@ -1982,13 +2177,23 @@
     };
   }
   function renderSessionsTab() {
-    $('todaySummaryTxt').textContent = `学习日 ${hpState.date} · 当前血条 ${Math.round(hpState.hp)}% · 今日清醒佩戴 ${Math.round(hpState.awakeMin)} 分 · 正式学习 ${Math.round(hpState.studyMin)} 分`;
+    $('todaySummaryTxt').textContent = `学习日 ${todayProf.date} · 本轮续航 ${Math.round(hpState.hp)}%（生理上限 ${physCap}%）· 今日学习 ${Math.round(todayProf.studyMin)} 分 · 清醒佩戴 ${Math.round(todayProf.cleanMin)} 分`;
+    const recentDays = Object.values(daysMap).sort((a,b)=>b.date.localeCompare(a.date)).slice(0, 7);
+    if (recentDays.length) {
+      $('dayHistoryTableWrap').innerHTML = `<table><tr><th>日期</th><th>清醒/学习</th><th>均清醒分</th><th>今日最佳</th><th>APF</th><th>RMSSD</th></tr>${recentDays.map(d=>`<tr>
+        <td>${d.date.slice(5)}</td><td>${Math.round(d.cleanMin)}/${Math.round(d.studyMin)}m</td>
+        <td>${d.alertN ? Math.round(d.alertSum/d.alertN) : '--'}</td>
+        <td>${d.bestAlert ? Math.round(d.bestAlert)+' ('+d.bestTime+')' : '--'}</td>
+        <td>${d.apfN ? (d.apfSum/d.apfN).toFixed(1)+'Hz' : '--'}</td>
+        <td>${d.rmssdN ? Math.round(d.rmssdSum/d.rmssdN)+'ms' : '--'}</td>
+      </tr>`).join('')}</table>`;
+    }
     $('sessCountPill').textContent = `${sessions.length} 场`;
     if (!sessions.length) $('sessList').innerHTML = '<div class="muted">暂无已保存场次。</div>';
     else {
       $('sessList').innerHTML = sessions.map(s => {
         const m = s.metrics || {}, dt = s.startIso.slice(5, 16).replace('T', ' ');
-        const hpTxt = s.hpStart != null ? ` · 血条 ${s.hpStart}%→${s.hpEnd}%` : '';
+        const hpTxt = s.hpStart != null ? ` · 续航 ${s.hpStart}%→${s.hpEnd}%` : '';
         return `<div class="sess-item"><div>
           <b>${dt}</b> (${s.durationMin}分)${hpTxt} · 专注 <b>${m.focus??'--'}</b> · 负荷 ${m.load??'--'} · 困倦 ${m.drowsy??'--'}${m.hr?` · HR ${m.hr}`:''}
           <div class="muted">评分 ${s.rating?s.rating+'/5':'未评'} · SNR ${s.avgSnrDb??'--'}dB${s.note?' · '+s.note:''}</div>
@@ -2005,7 +2210,7 @@
   }
   function renderCompare() {
     const a = sessions.find(s => s.id === $('cmpA').value), b = sessions.find(s => s.id === $('cmpB').value);
-    if (!a || !b || a.id === b.id) { $('cmpWrap').innerHTML = '<span class="muted">保存至少 2 场不同记录后即可在此进行 A/B 对比。</span>'; return; }
+    if (!a || !b || a.id === b.id) { $('cmpWrap').innerHTML = '<span class="muted">保存至少 2 场不同记录后即可进行 A/B 对比。</span>'; return; }
     const rows = [['专注 Focus','focus'],['放松 Relax','relax'],['负荷 Load','load'],['困倦 Drowsy','drowsy'],['冥想 Medit','medit'],['清醒 Wake','wake'],['情绪 Mood','mood'],['心率 HR','hr'],['RMSSD','rmssd'],['压力 SI','si']];
     $('cmpWrap').innerHTML = `<table><tr><th>指标</th><th>A (${a.durationMin}m)</th><th>B (${b.durationMin}m)</th><th>B−A</th></tr>${rows.map(([l,k])=>{
       const va=a.metrics?.[k], vb=b.metrics?.[k], d=(va!=null&&vb!=null)?(vb-va):null;
@@ -2014,25 +2219,29 @@
   }
   function buildAiMarkdown() {
     const list = sessions.slice(0, 15).reverse();
+    const days = Object.values(daysMap).sort((a,b)=>a.date.localeCompare(b.date)).slice(-14);
     const lines = [
-      '# NeuroSkill Muse 2 (V9) 学习与脑电生理复盘报告',
+      '# NeuroSkill Muse 2 (V9.1) 跨天状态与学习复盘报告',
       '',
-      '## 算法与标尺说明',
-      '- 底层严格移植自开源 NeuroSkill (`skill-eeg`)：Overlap-Save 256/32 滤波 + QualityMonitor 独立剔除坏通道 + 512/64 4Hz Hann PSD + 3路 PPG 光学与 IMU 头姿。',
-      `- 睁闭眼个人标尺：${personalCalib ? `睁眼专注=${personalCalib.open.focus}/负荷=${personalCalib.open.load}/困倦=${personalCalib.open.drowsy}，闭眼 Berger α反应率=${personalCalib.bergerRatio}× (${personalCalib.dateStr})` : '未校准'}`,
-      `- 今日血条状态：当前剩余 ${Math.round(hpState.hp)}%（清醒佩戴 ${Math.round(hpState.awakeMin)} 分，正式学习 ${Math.round(hpState.studyMin)} 分）。`,
+      '## 标尺与方法',
+      '- 底层移植自开源 NeuroSkill (`skill-eeg`)：Overlap-Save 256/32 + QualityMonitor 剔除坏通道 + 512/64 4Hz Hann PSD + 3路 PPG + IMU 头姿。',
+      `- 睁闭眼标尺：${personalCalib ? `睁眼专注=${personalCalib.open.focus}/负荷=${personalCalib.open.load}/困倦=${personalCalib.open.drowsy}，闭眼 Berger α反应率=${personalCalib.bergerRatio}× (${personalCalib.dateStr})` : '未校准'}`,
       '',
-      '## 场次明细'
+      '## 跨天底盘档案（抗漂移硬指标）',
+      '| 学习日 | 清醒/学习(分) | 均清醒分 | 今日最佳 | APF(Hz) | RMSSD(ms) | 闭眼α反应 |',
+      '|---|---|---|---|---|---|---|'
     ];
-    if (!list.length) lines.push('暂无已保存场次。');
+    days.forEach(d => lines.push(`| ${d.date} | ${Math.round(d.cleanMin)}/${Math.round(d.studyMin)} | ${d.alertN?Math.round(d.alertSum/d.alertN):'--'} | ${d.bestAlert?Math.round(d.bestAlert)+'('+d.bestTime+')':'--'} | ${d.apfN?(d.apfSum/d.apfN).toFixed(1):'--'} | ${d.rmssdN?Math.round(d.rmssdSum/d.rmssdN):'--'} | ${d.bergerRatio??'--'} |`));
+    lines.push('', '## 学习场次明细');
+    if (!list.length) lines.push('暂无场次。');
     list.forEach((s, i) => {
       const m = s.metrics||{}, d = s.halfDrift||{}, w = s.whoop||{};
       lines.push(
-        `### ${i+1}. ${s.startIso.slice(0,16).replace('T',' ')} (${s.durationMin}分 · 血条 ${s.hpStart??'--'}%→${s.hpEnd??'--'}% · 参与通道 ${s.avgIncludedCh}/4 · SNR ${s.avgSnrDb??'--'}dB)`,
-        `- 核心状态：专注=${m.focus??'--'}, 放松=${m.relax??'--'}, 负荷=${m.load??'--'}, 困倦=${m.drowsy??'--'}, 冥想=${m.medit??'--'}, 清醒=${m.wake??'--'}, Mood=${m.mood??'--'}`,
+        `### ${i+1}. ${s.startIso.slice(0,16).replace('T',' ')} (${s.durationMin}分 · 续航 ${s.hpStart??'--'}%→${s.hpEnd??'--'}% · SNR ${s.avgSnrDb??'--'}dB)`,
+        `- 核心：专注=${m.focus??'--'}, 放松=${m.relax??'--'}, 负荷=${m.load??'--'}, 困倦=${m.drowsy??'--'}, 清醒=${m.wake??'--'}, Mood=${m.mood??'--'}`,
         `- 前后半程变化：专注${d.focus!=null?(d.focus>=0?'+':'')+d.focus:'--'}, 负荷${d.load!=null?(d.load>=0?'+':'')+d.load:'--'}, 困倦${d.drowsy!=null?(d.drowsy>=0?'+':'')+d.drowsy:'--'}`,
-        `- PPG 与 WHOOP：HR=${m.hr??'无'}, RMSSD=${m.rmssd??'无'}ms, 压力SI=${m.si??'无'} ｜ WHOOP Rec=${w.recovery??'未填'}%, RHR=${w.rhr??'未填'}, Strain=${w.strain??'未填'}`,
-        `- 主观评分=${s.rating??'未评'}/5 · 备注=${s.note||'无'}`
+        `- PPG/WHOOP：HR=${m.hr??'无'}, RMSSD=${m.rmssd??'无'}ms, SI=${m.si??'无'} ｜ Rec=${w.recovery??'未填'}%, RHR=${w.rhr??'未填'}, Strain=${w.strain??'未填'}`,
+        `- 评分=${s.rating??'未评'}/5 · 备注=${s.note||'无'}`
       );
     });
     return lines.join('\n');
@@ -2064,33 +2273,34 @@
   }));
   $('smoothBtn').addEventListener('click', () => { cfg.smooth = !cfg.smooth; saveCfg(); syncCfgUi(); });
   $('pngBtn').addEventListener('click', () => {
-    const a = document.createElement('a'); a.download = `neuroskill-v9-${Date.now()}.png`;
+    const a = document.createElement('a'); a.download = `neuroskill-v9.1-${Date.now()}.png`;
     a.href = $('mainCanvas').toDataURL('image/png'); a.click();
   });
 
-  // 开始学习 / 结束学习 / 闭眼休息
   $('studyBtn').addEventListener('click', () => {
     if (!studySess) {
       if (!isMuse && !isDemo) { toast('请先连接 Muse 2（或点演示）'); return; }
       restMode = false; $('restBtn').className = ''; $('restBtn').textContent = '闭眼休息';
+      // 开场即受当前生理天花板约束，绝不假装满血开局
+      if (hpState.hp > physCap) { hpState.hp = physCap; saveHpState(); }
       studySess = {
         startTs: Date.now(), startHp: Math.round(hpState.hp),
         anchor: ema ? { focus: ema.focus, relax: ema.relax, load: ema.load, drowsy: ema.drowsy } : null,
         samples: [], goodChSum: 0
       };
       $('studyBtn').textContent = '■ 结束学习'; $('studyBtn').className = 'danger';
-      toast(`已锚定本场起跑基线（当前血条 ${studySess.startHp}%）`);
+      toast(`已开启本轮学习（起跑续航 ${studySess.startHp}%，生理上限 ${physCap}%）`);
     } else {
       selRate = null; $('noteIn').value = '';
       document.querySelectorAll('.rate-btn').forEach(b => b.classList.remove('on'));
       const mins = ((Date.now() - studySess.startTs) / 60000).toFixed(1);
-      $('savePreview').textContent = `本场时长 ${mins} 分钟 · 血条 ${studySess.startHp}% → ${Math.round(hpState.hp)}%`;
+      $('savePreview').textContent = `本场时长 ${mins} 分钟 · 续航 ${studySess.startHp}% → ${Math.round(hpState.hp)}%`;
       $('saveModal').classList.add('open');
     }
   });
   function exitStudyUi() {
     studySess = null; $('studyBtn').textContent = '▶ 开始学习'; $('studyBtn').className = 'green';
-    $('saveModal').classList.remove('open'); saveHpState();
+    $('saveModal').classList.remove('open'); saveHpState(); saveDaysMap();
   }
   $('cancelSaveBtn').addEventListener('click', () => $('saveModal').classList.remove('open'));
   $('discardStudyBtn').addEventListener('click', () => { exitStudyUi(); toast('已放弃本次测试'); });
@@ -2106,19 +2316,15 @@
     restMode = !restMode;
     $('restBtn').className = restMode ? 'on' : '';
     $('restBtn').textContent = restMode ? '结束休息' : '闭眼休息';
-    toast(restMode ? '进入闭眼休息回血模式' : '已退出休息模式');
+    toast(restMode ? '进入闭眼休息（实测放松可快速回血）' : '已退出休息模式');
   });
 
-  // 睁闭眼校准弹窗
-  [$('openCalibBtn'), $('openCalibBtn2')].forEach(b => b.addEventListener('click', () => {
-    abortCalibSequence(); $('calibModal').classList.add('open');
-  }));
+  [$('openCalibBtn'), $('openCalibBtn2')].forEach(b => b.addEventListener('click', () => { abortCalibSequence(); $('calibModal').classList.add('open'); }));
   $('closeCalibBtn').addEventListener('click', () => { abortCalibSequence(); $('calibModal').classList.remove('open'); });
   $('startCalibRunBtn').addEventListener('click', startCalibSequence);
   $('abortCalibBtn').addEventListener('click', abortCalibSequence);
   $('clearCalibBtn').addEventListener('click', () => { personalCalib = null; saveCalib(null); syncCalibUi(); toast('已清除个人标尺'); });
 
-  // DSP 设置
   $('notchBtn').addEventListener('click', () => { cfg.notchHz = cfg.notchHz===60?50:(cfg.notchHz===50?null:60); eegFilter.config.notchHz=cfg.notchHz; eegFilter.reset(); saveCfg(); syncCfgUi(); });
   $('hpBtn').addEventListener('click', () => { cfg.hpHz = cfg.hpHz===0.5?1.0:(cfg.hpHz===1.0?null:0.5); eegFilter.config.highPassHz=cfg.hpHz; eegFilter.reset(); saveCfg(); syncCfgUi(); });
   $('lpBtn').addEventListener('click', () => { cfg.lpHz = cfg.lpHz===50?45:(cfg.lpHz===45?null:50); eegFilter.config.lowPassHz=cfg.lpHz; eegFilter.reset(); saveCfg(); syncCfgUi(); });
@@ -2130,7 +2336,11 @@
   });
   document.addEventListener('visibilitychange', async () => { if (wakeWanted && document.visibilityState==='visible' && 'wakeLock' in navigator) { try { wakeLock = await navigator.wakeLock.request('screen'); } catch {} } });
 
-  $('resetHpBtn').addEventListener('click', () => { hpState.hp = 100; saveHpState(); $('hpNum').textContent='100%'; $('hpFill').style.width='100%'; renderSessionsTab(); toast('今日血条已重置为 100%'); });
+  $('resetHpBtn').addEventListener('click', () => {
+    hpState.hp = Math.min(100, physCap); saveHpState();
+    $('hpNum').textContent = Math.round(hpState.hp) + '%'; $('hpFill').style.width = Math.round(hpState.hp) + '%';
+    renderSessionsTab(); toast(`已重置本轮续航至当前上限 ${Math.round(hpState.hp)}%`);
+  });
   $('cmpA').addEventListener('change', renderCompare); $('cmpB').addEventListener('change', renderCompare);
   $('copyAiBtn').addEventListener('click', async () => {
     const md = buildAiMarkdown();
@@ -2138,8 +2348,8 @@
     catch { const ta=document.createElement('textarea'); ta.value=md; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); toast('已复制简报'); }
   });
   $('dlJsonBtn').addEventListener('click', () => {
-    const a = document.createElement('a'); a.download = `neuroskill-muse2-v9-${getLogicalDate()}.json`;
-    a.href = URL.createObjectURL(new Blob([JSON.stringify({ version:'v9', exportedAt:new Date().toISOString(), cfg, personalCalib, hpState, sessions }, null, 2)], { type:'application/json' }));
+    const a = document.createElement('a'); a.download = `neuroskill-muse2-v9.1-${getLogicalDate()}.json`;
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ version:'v9.1', exportedAt:new Date().toISOString(), cfg, personalCalib, hpState, daysMap, sessions }, null, 2)], { type:'application/json' }));
     a.click(); toast('已下载 JSON 备份');
   });
   $('restoreBtn').addEventListener('click', () => $('restoreFile').click());
@@ -2148,6 +2358,7 @@
     try {
       const data = JSON.parse(await f.text());
       if (data.personalCalib) { personalCalib = data.personalCalib; saveCalib(personalCalib); syncCalibUi(); }
+      if (data.daysMap) { daysMap = { ...daysMap, ...data.daysMap }; saveDaysMap(); todayProf = ensureDayProfile(getLogicalDate()); }
       if (Array.isArray(data.sessions)) for (const s of data.sessions) await dbPut(s);
       renderSessionsTab(); toast('备份已恢复');
     } catch (err) { alert('恢复失败：' + err.message); }
