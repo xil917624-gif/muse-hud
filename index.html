@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  NeuroSkill · Muse 2 完整版 V10.2 Final（12项终审修复全量版）
+  NeuroSkill · Muse 2 完整版 V10.3 Final（终极收官版：修完PPG防锁死/高基线原始比值/划屏防丢散热）
   Core DSP & metrics ported from NeuroSkill (https://github.com/NeuroSkill-com/skill)
   SPDX-License-Identifier: GPL-3.0-only
 -->
@@ -8,7 +8,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>NeuroSkill · Muse 2 (V10.2 Final)</title>
+<title>NeuroSkill · Muse 2 (V10.3 Final)</title>
 <style>
   :root {
     --bg: #0b0e14;
@@ -184,7 +184,7 @@
     <div class="row-between">
       <div class="row-gap">
         <span class="brand-ring"><i></i></span>
-        <strong style="font-size:16px">Skill · Muse 2 <span style="font-size:11px;color:var(--blue);font-weight:700">V10.2 Final</span></strong>
+        <strong style="font-size:16px">Skill · Muse 2 <span style="font-size:11px;color:var(--blue);font-weight:700">V10.3 Final</span></strong>
         <span id="musePill" class="pill">DISCONNECTED</span>
         <span id="calibBadge" class="pill">未校准</span>
       </div>
@@ -216,7 +216,7 @@
       <div class="row-between">
         <div>
           <div id="verdictTitle" class="verdict-title">等待连接 Muse 2（可先点右上角「演示」看丝滑曲线）</div>
-          <div id="verdictSub" class="verdict-sub">V10.2 Final 已封死全部 12 项准度与边界隐患：PPG 防重搏波、真实滤前 SNR、静坐不误升温、BLE 保活与丢包对齐。</div>
+          <div id="verdictSub" class="verdict-sub">V10.3 Final 已完成终极核验：PPG 永不锁死、高基线原始比值过热追踪、离线散热防划屏清零。</div>
         </div>
         <div class="row-gap">
           <button id="studyBtn" class="green">▶ 开始学习</button>
@@ -384,7 +384,7 @@
 
     <!-- PPG METRICS + PPG OPTICAL + IMU -->
     <div class="card">
-      <div class="sec-hdr"><i class="sec-dot" style="background:#fb7185"></i>PPG METRICS · 额头光感心血管与压力（防重搏波精准版）</div>
+      <div class="sec-hdr"><i class="sec-dot" style="background:#fb7185"></i>PPG METRICS · 额头光感心血管与压力（防重搏波防锁死版）</div>
       <div class="idx-grid" id="ppgMetricsGrid"></div>
     </div>
 
@@ -476,7 +476,7 @@
         <button id="wakeBtn">防息屏: 关</button>
         <button id="demoBtn2">演示模式</button>
       </div>
-      <div id="museLog" class="log-box">V10.2 Final 已就绪：已修复静坐误升温、PPG重搏波与去直流、真实滤前SNR、BLE心跳保活与GATT并发锁等全部12项问题。</div>
+      <div id="museLog" class="log-box">V10.3 Final 已就绪：已修复 PPG 防永久锁死与瞬态限幅、高基线原始比值过热追踪、离线划屏防丢散热。</div>
     </div>
 
     <div class="card">
@@ -621,7 +621,7 @@
   function logMuse(msg) {
     const el = $('museLog');
     const line = `[${nowStr()}] ${msg}`;
-    const prev = el.textContent.startsWith('V10.2') ? [] : el.textContent.split('\n').slice(-15);
+    const prev = el.textContent.startsWith('V10.3') ? [] : el.textContent.split('\n').slice(-15);
     el.textContent = [...prev, line].join('\n'); el.scrollTop = el.scrollHeight;
   }
   function playBeep(freq = 440, durMs = 160) {
@@ -729,7 +729,6 @@
       }
       const q = this.queued[ch];
       for (let i = 0; i < samples.length; i++) q.push(samples[i]);
-      // 修复：单路 BLE 偶发丢包时裁切超长积压（上限 128 点 = 0.5s），防长会话四通道错位
       if (q.length > 128) q.splice(0, q.length - 128);
       let fired = false;
       while (this.queued.every(a => a.length >= FILTER_HOP)) { this._hop(); fired = true; }
@@ -753,7 +752,6 @@
         this.overlap[ch].set(re.subarray(FILTER_HOP, FILTER_WINDOW), 0);
         fftInPlace(re, im, FFT256, false);
 
-        // 滤波掩膜前：零额外开销提取 0–50 Hz 频谱瀑布 + 真实滤前 SNR (1-50Hz vs 50-60Hz)
         const col = new Float32Array(SPEC_N_FREQ);
         let sigP = 0, sigC = 0, noiP = 0, noiC = 0;
         const maxK = Math.min(n >> 1, 61);
@@ -860,7 +858,7 @@
     allInspect() { return [0,1,2,3].map(c => this.inspect(c)); }
   }
 
-  /* ==================== 4. band_metrics.rs + BandAnalyzer (1:1 + 偏侧均值 + 严格咬牙隔离 + 真实 SNR) ==================== */
+  /* ==================== 4. band_metrics.rs + BandAnalyzer (1:1 + 导出 engRaw / clRaw) ==================== */
   function linRegSlope(x, y) {
     const n = x.length; if (n < 2) return 0;
     let sx=0, sy=0, sxy=0, sx2=0;
@@ -1001,7 +999,6 @@
     push(ch, samples) {
       const q = this.queued[ch];
       for (let i=0;i<samples.length;i++) q.push(samples[i]);
-      // 修复：队列上限裁切（256 点 = 1s），防异常丢包无限积压
       if (q.length > 256) q.splice(0, q.length - 256);
       let fired = false;
       while (this.queued.every(a => a.length >= BAND_HOP)) { this._snap(); fired = true; }
@@ -1034,7 +1031,6 @@
           const lo=BANDS[b].lo, hi=BANDS[b].hi;
           for (let k=0;k<nOne;k++) { const f=k*binHz; if (f>=lo && f<hi) ap[b] += psdSc[k]; }
         }
-        // 修复：咬牙检测严格检查 !this.excluded[ch]，脱环全坏兜底时绝不误报咬牙
         if ((ch===0 || ch===3) && !this.excluded[ch]) { tempGammaSum += ap[4] + ap[5]; tempGammaCnt++; }
         const tot = ap.reduce((a,b)=>a+b, 0) || 1, rel = ap.map(v=>v/tot);
         const cp = {
@@ -1092,7 +1088,6 @@
       }
       const tar=sTar/nch, bar=sBar/nch, dtr=sDtr/nch, pse=sPse/nch, tbr=sTbr/nch;
       const apf = apfC>0 ? apfS/apfC : 0, bps=bpsS/nch;
-      // 修复：优先使用滤波掩膜前的真实工频 SNR
       const snr = rawSnrC > 0 ? (rawSnrS / rawSnrC) : (snrS / nch);
       const sef95=sefS/nch, spectral_centroid=scS/nch;
 
@@ -1126,7 +1121,6 @@
       const permutation_entropy=peS/nch, higuchi_fd=hfdS/nch, dfa_exponent=dfaS/nch;
       const { se: sample_entropy, pac: pac_theta_gamma, echt } = this._heavy;
 
-      // 修复：Laterality Index 改为左右半球各自取单通道均值，单侧掉电极不飙假极值
       let lP=0, lN=0, rP=0, rN=0;
       for (const c of chInc) {
         const bb = c.delta + c.theta + c.alpha + c.beta + c.gamma;
@@ -1168,6 +1162,8 @@
         includedCount: chInc.length,
         rel: { delta: avgD/bTot, theta: avgT/bTot, alpha: avgA/bTot, beta: avgB/bTot, gamma: avgG/bTot },
         absAlpha: avgA, mRelB,
+        // V10.3 新增：导出未经过 Sigmoid 压扁的原始比值，彻底解决高基线用户过热表趴死问题
+        engRaw, clRaw,
         faa, tar, bar, dtr, pse, apf, bps, snr, coherence, mu_suppression, mood, tbr,
         sef95, spectral_centroid, hjorth_activity, hjorth_mobility, hjorth_complexity,
         permutation_entropy, higuchi_fd, dfa_exponent, sample_entropy, pac_theta_gamma,
@@ -1178,7 +1174,7 @@
     }
   }
 
-  /* ==================== 5. ArtifactDetector (坏通道不计数但保时钟) & HeadPoseTracker ==================== */
+  /* ==================== 5. ArtifactDetector & HeadPoseTracker ==================== */
   class ArtifactDetector {
     constructor() { this.reset(); }
     reset() { this.base=[20,20]; this.ref=[0,0]; this.inB=[false,false]; this.cnt=0; this.times=[]; this.sCnt=0; }
@@ -1187,7 +1183,6 @@
       const refN = Math.floor(BLINK_REFRACTORY_S * MUSE_SAMPLE_RATE);
       const a = 1/(MUSE_SAMPLE_RATE*2), win = Math.floor(BLINK_RATE_WINDOW_S*MUSE_SAMPLE_RATE);
       for (let i=0;i<samples.length;i++) {
-        // 修复：无论电极好坏，AF7 采样时钟始终递增，确保每分钟眨眼率分母不漂移
         if (slot===0) this.sCnt++;
         if (!isGood) {
           if (this.ref[slot]>0) this.ref[slot]--;
@@ -1246,7 +1241,7 @@
     }
   }
 
-  /* ==================== 6. 三通道 PPG 光学（修复重搏波误挪峰值 + 首样本去直流消除开机振铃） ==================== */
+  /* ==================== 6. 三通道 PPG 光学（V10.3 硬伤修复：防永久锁死 + 防早峰偷挪 + 瞬态限幅） ==================== */
   class Bq1 {
     constructor(type, f0, q, fs) {
       const w0=2*Math.PI*f0/fs, c=Math.cos(w0), s=Math.sin(w0), a=s/(2*q);
@@ -1267,9 +1262,9 @@
     reset() {
       this.irHp.reset(); this.irLp.reset(); this.rdHp.reset(); this.rdLp.reset();
       this.idx=0; this.p1=0; this.p2=0; this.lastPk=0; this.irEnv=40; this.rdEnv=40;
-      this.irBase=null; this.rdBase=null; // 首样本去直流，消除 330,000 跳变振铃
+      this.irBase=null; this.rdBase=null;
       this.dcIr=0; this.dcRd=0; this.rawAmb=0; this.rawIr=0; this.rawRd=0;
-      this.ibis=[]; this.lastBeatTs=0;
+      this.ibis=[]; this.lastBeatTs=0; this.rejectStreak=0;
       this.bufAmb = new Float32Array(256); this.bufIr = new Float32Array(256); this.bufRd = new Float32Array(256);
       this.posA=0; this.posI=0; this.posR=0;
     }
@@ -1279,7 +1274,8 @@
       if (this.rdBase === null) this.rdBase = v;
       this.dcRd = this.dcRd ? (this.dcRd*0.99 + v*0.01) : v;
       const y = this.rdLp.step(this.rdHp.step(v - this.rdBase));
-      this.rdEnv = this.rdEnv*0.985 + Math.abs(y)*0.015;
+      const yCap = Math.min(Math.abs(y), Math.max(800, this.rdEnv * 4));
+      this.rdEnv = this.rdEnv*0.985 + yCap*0.015;
       this.bufRd[this.posR] = v; this.posR = (this.posR + 1) & 255;
     }
     pushIr(v) {
@@ -1288,28 +1284,49 @@
       this.dcIr = this.dcIr ? (this.dcIr*0.99 + v*0.01) : v;
       this.bufIr[this.posI] = v; this.posI = (this.posI + 1) & 255;
       const y = this.irLp.step(this.irHp.step(v - this.irBase));
-      this.idx++; this.irEnv = this.irEnv*0.985 + Math.abs(y)*0.015;
+      this.idx++;
+      // V10.3 修复：给包络更新加限幅，防止先连蓝牙再戴头环时的巨幅直流阶跃撑爆阈值
+      const yCap = Math.min(Math.abs(y), Math.max(800, this.irEnv * 4));
+      this.irEnv = this.irEnv*0.985 + yCap*0.015;
       const th = Math.max(12, this.irEnv * 0.65);
+
       if (this.p1 > this.p2 && this.p1 >= y && this.p1 > th) {
         const pkIdx = this.idx - 1;
+        const now = Date.now();
+        // V10.3 修复：先清理 >60s 旧心跳 + 超过 10s 未锁到有效心跳即自动清队列重锁
+        while (this.ibis.length && now - this.ibis[0].ts > 60000) this.ibis.shift();
+        if (this.lastBeatTs > 0 && now - this.lastBeatTs > 10000) {
+          this.ibis = []; this.rejectStreak = 0;
+        }
         if (this.lastPk === 0) {
           this.lastPk = pkIdx;
         } else {
           const dt = (pkIdx - this.lastPk) / PPG_SAMPLE_RATE;
-          // 修复：仅跨越 0.3s 不应期才更新 lastPk，彻底屏蔽脉搏主峰后的重搏波干扰
           if (dt >= PPG_IBI_MIN_S) {
             if (dt <= PPG_IBI_MAX_S) {
-              let ok = true;
-              if (this.ibis.length >= 4) {
-                const med = median(this.ibis.slice(-6).map(x=>x.ibi));
-                if (Math.abs(dt - med)/med > 0.28) ok = false;
+              if (this.ibis.length < 4) {
+                this.ibis.push({ ts: now, ibi: dt }); this.lastBeatTs = now;
+                this.rejectStreak = 0; this.lastPk = pkIdx;
+              } else {
+                const med = median(this.ibis.slice(-6).map(x => x.ibi));
+                if (Math.abs(dt - med) / med <= 0.28) {
+                  this.ibis.push({ ts: now, ibi: dt }); this.lastBeatTs = now;
+                  this.rejectStreak = 0; this.lastPk = pkIdx;
+                } else {
+                  this.rejectStreak++;
+                  if (this.rejectStreak >= 3) {
+                    // 连续 3 拍偏离：大概率心率真实阶跃或旧队列污染，立刻清队列重新锁定
+                    this.ibis = []; this.rejectStreak = 0; this.lastPk = pkIdx;
+                  } else if (dt > med * 1.28) {
+                    // 偏长多为漏检一拍，更新锚点到当前真峰
+                    this.lastPk = pkIdx;
+                  }
+                  // 若 dt < med * 0.72 且未满连拒 3 次：疑似重搏波/晃动早峰，保留原 lastPk 不被偷挪
+                }
               }
-              if (ok) {
-                const now = Date.now(); this.ibis.push({ ts: now, ibi: dt }); this.lastBeatTs = now;
-                while (this.ibis.length && now - this.ibis[0].ts > 60000) this.ibis.shift();
-              }
+            } else {
+              this.rejectStreak = 0; this.lastPk = pkIdx;
             }
-            this.lastPk = pkIdx;
           }
         }
       }
@@ -1438,7 +1455,7 @@
   let todayProf = ensureDayProfile(getLogicalDate());
   let realStateBackup = null;
 
-  /* ==================== 8. V10.2 核心运行状态 ==================== */
+  /* ==================== 8. V10.3 核心运行状态 ==================== */
   const eegFilter = new EegFilter({ highPassHz: cfg.hpHz, lowPassHz: cfg.lpHz, notchHz: cfg.notchHz });
   const qualMon   = new QualityMonitor();
   const bandAn    = new BandAnalyzer();
@@ -1465,6 +1482,10 @@
   let lastAcc = [0,0,1], lastGyr = [0,0,0];
 
   let restMode = false, studySess = null, selRate = null, calibRun = null, selectedReplayId = null;
+
+  // 旧版校准向后兼容：由 Sigmoid 反推原始比值
+  const invFocusRaw = f => 0.8 - 0.5 * Math.log(100 / clamp(f, 5, 96) - 1);
+  const invLoadRaw  = l => 1.0 - (1 / 1.5) * Math.log(100 / clamp(l, 5, 96) - 1);
 
   function resetDspBuffersOnly() {
     eegFilter.reset(); qualMon.reset(); bandAn.reset(); artDet.reset(); headPose.reset(); ppgEng.reset();
@@ -1526,7 +1547,6 @@
         const wb = waveBufs[c]; let p = wavePos[c];
         for (let i = 0; i < filt.length; i++) { wb[p] = filt[i]; p = (p + 1) % WAVE_LEN; }
         wavePos[c] = p;
-        // 修复：坏通道与脱环绝不误刷眨眼，且内部采样时钟照常走字
         const chOk = (qList[c].q === 'good' || qList[c].q === 'fair');
         artDet.push(c, filt, chOk);
         if (bandAn.push(c, filt)) updated = true;
@@ -1604,7 +1624,11 @@
 
     if (goodCh >= 1) {
       if (!ema) {
-        ema = { focus: full.focus, relax: full.relaxation, engage: full.engagement, medit: full.meditation, load: full.cognitive_load, drowsy: full.drowsiness };
+        ema = {
+          focus: full.focus, relax: full.relaxation, engage: full.engagement,
+          medit: full.meditation, load: full.cognitive_load, drowsy: full.drowsiness,
+          engRaw: full.engRaw, clRaw: full.clRaw
+        };
       } else {
         const a = cfg.smooth ? 0.22 : 1.0;
         ema.focus  += a * (full.focus - ema.focus);
@@ -1613,6 +1637,8 @@
         ema.medit  += a * (full.meditation - ema.medit);
         ema.load   += a * (full.cognitive_load - ema.load);
         ema.drowsy += a * (full.drowsiness - ema.drowsy);
+        ema.engRaw += a * (full.engRaw - ema.engRaw);
+        ema.clRaw  += a * (full.clRaw  - ema.clRaw);
       }
     }
 
@@ -1635,11 +1661,15 @@
       if (goodCh >= 2) cleanWarmupSec += dtSec;
     }
 
-    // 2. 纯生理脑力电量（修复：接入个人 wake 基线） & 今日最佳追踪
+    // 2. 纯生理脑力电量 & 今日最佳追踪
     const refDrowsy = personalCalib ? personalCalib.open.drowsy : 48;
     const refFocus  = personalCalib ? personalCalib.open.focus  : 55;
     const refLoad   = personalCalib ? personalCalib.open.load   : 50;
     const refWake   = (personalCalib && typeof personalCalib.open.wake === 'number') ? personalCalib.open.wake : 52;
+    const refEngRaw = (personalCalib && typeof personalCalib.open.engRaw === 'number' && isFinite(personalCalib.open.engRaw))
+      ? personalCalib.open.engRaw : invFocusRaw(refFocus);
+    const refClRaw  = (personalCalib && typeof personalCalib.open.clRaw === 'number' && isFinite(personalCalib.open.clRaw))
+      ? personalCalib.open.clRaw  : invLoadRaw(refLoad);
     const drowsyTr  = personalCalib ? clamp(refDrowsy + 18, 52, 88) : 72;
     const alertInst = ema ? clamp(0.45 * ema.focus + 0.35 * full.consciousness_wakefulness + 0.20 * (100 - ema.drowsy), 0, 100) : null;
 
@@ -1677,7 +1707,7 @@
       }
     }
 
-    // 3. 连续用脑过热值（修复：静坐发呆不误升温，犯困推高 load 不误判为学习蓄热）
+    // 3. 连续用脑过热值（V10.3 修复：未压扁 engRaw/clRaw 相对增幅判定，高基线不趴死、静坐绝不误升温）
     let heatRatePerMin = 0;
     const warmupDone = cleanWarmupSec >= (isDemo ? 3 : 15);
     if (goodCh >= 1 && ema) {
@@ -1686,18 +1716,21 @@
         heatRatePerMin = calm ? -5.5 : -3.8;
       } else {
         if (studySess) todayProf.studyMin += dtSec / 60;
-        const isDrowsy   = ema.drowsy >= drowsyTr - 4;
-        const isRelaxing = ema.relax >= 52 && ema.load < refLoad + 4 && ema.focus < refFocus + 2;
-        const isWorking  = !isDrowsy && (ema.focus >= refFocus + 6 || (ema.load >= refLoad + 10 && ema.focus >= refFocus - 2));
+        const isDrowsy    = ema.drowsy >= drowsyTr - 4;
+        const focusActive = (ema.focus >= refFocus + 6) || (ema.engRaw >= Math.max(refEngRaw * 1.18, refEngRaw + 0.15));
+        const loadActive  = (ema.load  >= refLoad  + 10) || (ema.clRaw  >= Math.max(refClRaw  * 1.22, refClRaw  + 0.22));
+        const notIdle     = (ema.focus >= refFocus - 2) || (ema.engRaw >= refEngRaw * 0.95);
+        const isRelaxing  = ema.relax >= 52 && !focusActive && !loadActive && ema.engRaw < refEngRaw * 1.05;
+        const isWorking   = !isDrowsy && (focusActive || (loadActive && notIdle));
+
         if (isRelaxing) {
           heatRatePerMin = -2.2;
         } else if (isWorking) {
-          const focusDrive  = Math.max(0, (ema.focus - (refFocus + 4)) / 28);
-          const loadDrive   = Math.max(0, (ema.load  - (refLoad  + 4)) / 28);
+          const focusDrive  = Math.max(0, (ema.focus - (refFocus + 4)) / 28, (ema.engRaw - refEngRaw * 1.10) / Math.max(0.5, refEngRaw * 0.65));
+          const loadDrive   = Math.max(0, (ema.load  - (refLoad  + 4)) / 28, (ema.clRaw  - refClRaw  * 1.12) / Math.max(0.5, refClRaw  * 0.65));
           const stressDrive = (ppg && ppg.si != null && ppg.si > 240) ? clamp((ppg.si - 240) / 180, 0, 1.0) : 0;
           heatRatePerMin = clamp(0.65 + focusDrive * 0.65 + loadDrive * 0.85 + stressDrive * 0.55, 0.55, 2.6);
         } else {
-          // 正常静坐发呆 / 轻度浏览：不升温，已有余温则温和散热
           heatRatePerMin = heatState.heat > 10 ? -0.6 : 0;
         }
       }
@@ -2155,7 +2188,7 @@
     });
   }
 
-  /* ==================== 12. 睁闭眼 3 轮校准流程（85 秒 · 存个人 wake 基线） ==================== */
+  /* ==================== 12. 睁闭眼 3 轮校准流程（85 秒 · 同步存 engRaw / clRaw / wake 基线） ==================== */
   function startCalibSequence() {
     if (!isMuse && !isDemo) { toast('请先连接 Muse 2（或点演示）再校准'); return; }
     const dAct = isDemo ? 3 : 10, dBrk = isDemo ? 2 : 5;
@@ -2210,6 +2243,8 @@
         load:   Math.round(median(ob.map(x => x.cognitive_load))),
         drowsy: Math.round(median(ob.map(x => x.drowsiness))),
         wake:   Math.round(median(ob.map(x => x.consciousness_wakefulness))),
+        engRaw: Number(median(ob.map(x => x.engRaw)).toFixed(3)),
+        clRaw:  Number(median(ob.map(x => x.clRaw)).toFixed(3)),
         alpha:  Number(openAlpha.toFixed(2)),
         apf:    Number(median(ob.map(x => x.apf)).toFixed(1))
       },
@@ -2223,10 +2258,11 @@
   function syncCalibUi() {
     if (personalCalib) {
       const o = personalCalib.open;
+      const rawTxt = typeof o.engRaw === 'number' ? ` ｜ Raw β/(α+θ)=${o.engRaw}` : '';
       $('calibBadge').textContent = `已校(α×${personalCalib.bergerRatio})`; $('calibBadge').className = 'pill good';
       $('calibInfoBox').textContent =
         `上次校准：${personalCalib.dateStr}\n` +
-        `睁眼个人基线：专注 ${o.focus} ｜ 放松 ${o.relax} ｜ 负荷 ${o.load} ｜ 困倦 ${o.drowsy} ｜ 清醒 ${o.wake ?? 52} ｜ APF ${o.apf} Hz\n` +
+        `睁眼个人基线：专注 ${o.focus} ｜ 放松 ${o.relax} ｜ 负荷 ${o.load} ｜ 困倦 ${o.drowsy} ｜ 清醒 ${o.wake ?? 52} ｜ APF ${o.apf} Hz${rawTxt}\n` +
         `闭眼 Berger 效应：睁眼 α=${o.alpha} µV² → 闭眼 α=${personalCalib.closedAlpha} µV²（反应率 ${personalCalib.bergerRatio}×）`;
     } else {
       $('calibBadge').textContent = '未校准'; $('calibBadge').className = 'pill';
@@ -2334,7 +2370,7 @@
       isMuse = true; await applyPreset(); startKeepAlive();
       setMuseBtns('connected');
       $('musePill').textContent = 'CONNECTED · ' + (museDevice.name || 'Muse 2'); $('musePill').className = 'pill good';
-      logMuse('已连接 Muse 2 (Classic 协议 + 15s 心跳保活)，V10.2 Final 运行中');
+      logMuse('已连接 Muse 2 (Classic 协议 + 15s 心跳保活)，V10.3 Final 运行中');
       toast('Muse 2 已连接'); startRenderLoop();
     } catch (err) { logMuse('连接失败：' + (err.message || err)); setMuseBtns('idle'); }
   }
@@ -2355,7 +2391,7 @@
     onMuseDisconnected();
   }
   function onMuseDisconnected() {
-    if (!isMuse && !controlChar) return; // 防重复清理
+    if (!isMuse && !controlChar) return;
     stopKeepAlive(); flushBeforeDisconnect();
     abortCalibSequence(); isMuse = false; gattBusy = false; controlChar = null; museService = null; ppgSubs = false;
     $('musePill').textContent = 'DISCONNECTED'; $('musePill').className = 'pill';
@@ -2411,7 +2447,6 @@
       const hrHz = stage === 1 ? 1.02 : (stage === 0 ? 1.24 : 1.08);
       for (let i=0;i<4;i++) {
         const tp = (pIdx++) / PPG_SAMPLE_RATE, ph = (tp * (hrHz + 0.06*Math.sin(2*Math.PI*0.23*tp))) % 1;
-        // 主脉搏峰 + 模拟生理重搏波（检验防重搏波逻辑）
         const pulse = Math.exp(-Math.pow((ph - 0.22)/0.06, 2)) + 0.35 * Math.exp(-Math.pow((ph - 0.42)/0.05, 2));
         ppgEng.pushAmb(238000 + Math.sin(tp)*60 + (Math.random()-0.5)*15);
         ppgEng.pushIr(331000 + pulse*260 + (Math.random()-0.5)*10);
@@ -2450,7 +2485,7 @@
     const avg = k => { const v = meanKey(pts, k); return v !== null ? Math.round(v) : null; };
     const drift = k => { const a = meanKey(h1, k), b = meanKey(h2, k); return (a!==null && b!==null && pts.length>=6) ? Math.round(b - a) : null; };
     return {
-      id: 'ns102_' + Date.now(), startIso: new Date(studySess.startTs).toISOString(), endIso: new Date().toISOString(),
+      id: 'ns103_' + Date.now(), startIso: new Date(studySess.startTs).toISOString(), endIso: new Date().toISOString(),
       durationMin: Number(((Date.now() - studySess.startTs) / 60000).toFixed(1)),
       avgIncludedCh: pts.length ? Number((studySess.goodChSum / pts.length).toFixed(2)) : 0,
       avgSnrDb: meanKey(pts, 'snr') !== null ? Number(meanKey(pts, 'snr').toFixed(1)) : null,
@@ -2529,10 +2564,10 @@
   function buildAiMarkdown() {
     const list = sessions.slice(0, 15).reverse(), days = Object.values(daysMap).sort((a,b)=>a.date.localeCompare(b.date)).slice(-14);
     const lines = [
-      '# NeuroSkill Muse 2 (V10.2 Final) 跨天状态与学习复盘报告', '',
+      '# NeuroSkill Muse 2 (V10.3 Final) 跨天状态与学习复盘报告', '',
       '## 标尺与指标说明',
-      '- 底层移植自开源 NeuroSkill (`skill-eeg`)：Overlap-Save 256/32 + 滤前真实 SNR + QualityMonitor 剔除坏通道 + 512/64 4Hz Hann PSD + 防重搏波 PPG + IMU 头姿。',
-      '- 顶层双表：实时脑力电量（纯生理稳态测算，无倒计时/无重置）+ 连续用脑过热值（静坐不升温，仅高强度蓄热，放松/脱环自动散热）。',
+      '- 底层移植自开源 NeuroSkill (`skill-eeg`)：Overlap-Save 256/32 + 滤前真实 SNR + QualityMonitor 剔除坏通道 + 512/64 4Hz Hann PSD + 防重搏波防锁死 PPG + IMU 头姿。',
+      '- 顶层双表：实时脑力电量（纯生理稳态测算，无倒计时/无重置）+ 连续用脑过热值（未压扁原始比值增幅判定，静坐不升温、高基线不趴死，放松/脱环自动散热）。',
       `- 睁闭眼标尺：${personalCalib ? `睁眼专注=${personalCalib.open.focus}/负荷=${personalCalib.open.load}/困倦=${personalCalib.open.drowsy}/清醒=${personalCalib.open.wake??52}，闭眼 Berger α反应率=${personalCalib.bergerRatio}× (${personalCalib.dateStr})` : '未校准'}`,
       '', '## 跨天底盘档案（抗漂移硬指标）',
       '| 学习日 | 清醒/学习(分) | 均清醒分 | 今日最佳 | APF(Hz) | RMSSD(ms) | 闭眼α反应 |', '|---|---|---|---|---|---|---|'
@@ -2592,7 +2627,7 @@
   $('auxLineBtn').addEventListener('click', () => { cfg.auxLines = !cfg.auxLines; saveCfg(); syncCfgUi(); drawMainCanvas(); });
   $('smoothBtn').addEventListener('click', () => { cfg.smooth = !cfg.smooth; saveCfg(); syncCfgUi(); });
   $('pngBtn').addEventListener('click', () => {
-    const a = document.createElement('a'); a.download = `neuroskill-v10.2-${Date.now()}.png`;
+    const a = document.createElement('a'); a.download = `neuroskill-v10.3-${Date.now()}.png`;
     a.href = $('mainCanvas').toDataURL('image/png'); a.click();
   });
 
@@ -2651,8 +2686,8 @@
     else { wakeWanted=false; if(wakeLock){await wakeLock.release();wakeLock=null;} $('wakeBtn').textContent='防息屏: 关'; $('wakeBtn').className=''; }
   });
   document.addEventListener('visibilitychange', async () => { if (wakeWanted && document.visibilityState==='visible' && 'wakeLock' in navigator) { try { wakeLock = await navigator.wakeLock.request('screen'); } catch {} } });
-  // 修复：直接划掉浏览器时安全落盘散热时间戳与今日档案
-  window.addEventListener('pagehide', () => { if (!isDemo) flushBeforeDisconnect(); });
+  // V10.3 修复：仅在蓝牙连接态直接划掉网页才触发兜底落盘，绝不抹掉已断开后的离线散热时长
+  window.addEventListener('pagehide', () => { if (isMuse && !isDemo) flushBeforeDisconnect(); });
 
   $('cmpA').addEventListener('change', renderCompare); $('cmpB').addEventListener('change', renderCompare);
   $('copyAiBtn').addEventListener('click', async () => {
@@ -2661,15 +2696,14 @@
     catch { const ta=document.createElement('textarea'); ta.value=md; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); toast('已复制简报'); }
   });
   $('dlJsonBtn').addEventListener('click', () => {
-    const a = document.createElement('a'); a.download = `neuroskill-muse2-v10.2-${getLogicalDate()}.json`;
-    a.href = URL.createObjectURL(new Blob([JSON.stringify({ version:'v10.2-final', exportedAt:new Date().toISOString(), cfg, personalCalib, heatState, daysMap, sessions }, null, 2)], { type:'application/json' }));
+    const a = document.createElement('a'); a.download = `neuroskill-muse2-v10.3-${getLogicalDate()}.json`;
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ version:'v10.3-final', exportedAt:new Date().toISOString(), cfg, personalCalib, heatState, daysMap, sessions }, null, 2)], { type:'application/json' }));
     a.click(); toast('已下载 JSON 备份');
   });
   $('restoreBtn').addEventListener('click', () => $('restoreFile').click());
   $('restoreFile').addEventListener('change', async e => {
     const f = e.target.files[0]; if (!f) return;
     try {
-      // 修复：演示模式下恢复备份先自动退出演示，防止被演示隔离静默拦住
       if (isDemo) stopDemo();
       const data = JSON.parse(await f.text());
       if (data.personalCalib) { personalCalib = data.personalCalib; saveCalib(personalCalib); syncCalibUi(); }
@@ -2682,7 +2716,6 @@
   window.addEventListener('resize', () => { drawMainCanvas(); drawPpgCanvas(); if ($('tab-sessions').classList.contains('show')) renderReplay(selectedReplayId); });
 
   (async () => {
-    // 修复：重开网页立刻结算离线散热，不用等连蓝牙才看到温度降下来
     const openGapMin = (Date.now() - (heatState.updatedAt || Date.now())) / 60000;
     if (openGapMin >= 1 && heatState.heat > 0.5) applyOffHeadCooling(openGapMin, true);
     syncCfgUi(); syncCalibUi();
