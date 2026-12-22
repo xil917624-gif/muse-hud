@@ -1198,9 +1198,8 @@
             while (this.clenchTimes.length && now - this.clenchTimes[0] > 60000) this.clenchTimes.shift();
           }
         } else if (tg < Math.max(26, this.clenchBase * 2.3)) { this.inClench = false; }
-      } else {
-        this.inClench = false;
       }
+      // 颞部通道因咬牙肌电被临时剔除时保持 inClench 原状态，避免恢复后同一次咬牙被重复计数
 
       const nch = Math.max(1, chInc.length);
       const af7 = chInc.find(c=>c.channel==='AF7'), af8 = chInc.find(c=>c.channel==='AF8');
@@ -1720,6 +1719,7 @@
   function resetDspBuffersOnly() {
     eegFilter.reset(); qualMon.reset(); bandAn.reset(); artDet.reset(); headPose.reset(); ppgEng.reset();
     waveBufs.forEach(b=>b.fill(0)); wavePos.fill(0); specCols.length = 0; gyroQueue.length = 0;
+    resetBleSeq();
   }
   function resetBucket() { bucket5s = { f: [], l: [], d: [], c: [], h: [], stCnt: {} }; }
   function resetAllDsp() {
@@ -1863,7 +1863,7 @@
       const settleNeed = isDemo ? 1 : 2;
       const cleanFrame = isDemo || (
         full.hjorth_activity < 1400 &&
-        full.absAlpha < 320 &&
+        (curStep.type !== 'open' || full.absAlpha < 320) &&
         !qList.some(x => (x.q === 'good' || x.q === 'fair') && x.inRms > 130)
       );
       if (elapsedStep >= settleNeed && cleanFrame) {
@@ -2549,6 +2549,22 @@
   }
   function stopKeepAlive() { if (keepAliveTimer) { clearInterval(keepAliveTimer); keepAliveTimer = null; } }
 
+  // 蓝牙丢包补偿：Muse 每个特征值包头 2 字节为逐包 +1 的序号。丢 1–8 包时按丢失样本数线性插补，
+  // 保证 4 通道时间对齐（相干/FAA）与 PPG 64Hz 采样时钟连续（否则丢 1 包即让 IBI 缩短 94ms，伪造 RMSSD 尖峰）
+  let bleSeq = {}, lastEegVal = [null, null, null, null];
+  function resetBleSeq() { bleSeq = {}; lastEegVal = [null, null, null, null]; }
+  function bleMissing(key, dv) {
+    const seq = dv.getUint16(0, false), last = bleSeq[key];
+    bleSeq[key] = seq;
+    if (last === undefined) return 0;
+    const gap = (seq - last) & 0xffff;
+    return (gap >= 2 && gap <= 9) ? gap - 1 : 0;
+  }
+  function linFill(a, b, n) {
+    const f = new Float64Array(n);
+    for (let i = 0; i < n; i++) f[i] = a + (b - a) * (i + 1) / (n + 1);
+    return f;
+  }
   function onEegBle(ch, dv) {
     if (dv.byteLength < 20) return;
     const out = new Float64Array(12); let j = 0;
@@ -2557,6 +2573,9 @@
       out[j++] = (((b0<<4)|(b1>>4))-2048)*0.48828125;
       out[j++] = ((((b1&0x0f)<<8)|b2)-2048)*0.48828125;
     }
+    const miss = bleMissing('e' + ch, dv);
+    if (miss > 0 && lastEegVal[ch] !== null) ingestEeg(ch, linFill(lastEegVal[ch], out[0], miss * 12));
+    lastEegVal[ch] = out[11];
     ingestEeg(ch, out);
   }
   function onAccelBle(dv) {
@@ -2580,9 +2599,12 @@
     }
     if (gyroQueue.length > 9) gyroQueue.splice(0, gyroQueue.length - 9);
   }
-  function unpackPpg(dv, fn) {
+  function unpackPpg(dv, fn, key, lastRaw) {
     if (dv.byteLength < 20 || !cfg.ppgOn) return;
-    for (let i=0;i<6;i++) { const o=2+i*3; fn((dv.getUint8(o)<<16)|(dv.getUint8(o+1)<<8)|dv.getUint8(o+2)); }
+    const v = []; for (let i=0;i<6;i++) { const o=2+i*3; v.push((dv.getUint8(o)<<16)|(dv.getUint8(o+1)<<8)|dv.getUint8(o+2)); }
+    const miss = bleMissing(key, dv), prev = lastRaw();
+    if (miss > 0 && prev > 0) { const f = linFill(prev, v[0], miss * 6); for (let i = 0; i < f.length; i++) fn(f[i]); }
+    for (let i = 0; i < 6; i++) fn(v[i]);
   }
   function onTelemBle(dv) {
     if (dv.byteLength < 4) return;
@@ -2599,14 +2621,14 @@
       await sendCmd('h', true); await sleep(80);
       resetDspBuffersOnly();
       if (cfg.ppgOn && !ppgSubs && museService) {
-        for (const [uuid, fn] of [
-          [PPG_AMB_UUID, v => ppgEng.pushAmb(v)],
-          [PPG_IR_UUID,  v => ppgEng.pushIr(v)],
-          [PPG_RED_UUID, v => ppgEng.pushRed(v)]
+        for (const [uuid, fn, key, lastRaw] of [
+          [PPG_AMB_UUID, v => ppgEng.pushAmb(v), 'pa', () => ppgEng.rawAmb],
+          [PPG_IR_UUID,  v => ppgEng.pushIr(v),  'pi', () => ppgEng.rawIr],
+          [PPG_RED_UUID, v => ppgEng.pushRed(v), 'pr', () => ppgEng.rawRd]
         ]) {
           try {
             const pc = await withTimeout(museService.getCharacteristic(uuid), 4500, 'PPG');
-            pc.addEventListener('characteristicvaluechanged', e => unpackPpg(e.target.value, fn));
+            pc.addEventListener('characteristicvaluechanged', e => unpackPpg(e.target.value, fn, key, lastRaw));
             await pc.startNotifications(); await sleep(35);
           } catch {}
         }
@@ -2753,12 +2775,13 @@
     return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
   }
   function buildSessionObj(rating, note) {
+    settleOffHeadCooling(true);
     const pts = studySess.samples, mid = Math.floor(pts.length / 2);
     const h1 = pts.slice(0, Math.max(1, mid)), h2 = pts.slice(Math.max(1, mid));
     const avg = k => { const v = meanKey(pts, k); return v !== null ? Math.round(v) : null; };
     const drift = k => { const a = meanKey(h1, k), b = meanKey(h2, k); return (a!==null && b!==null && pts.length>=6) ? Math.round(b - a) : null; };
     return {
-      id: 'ns103_' + Date.now(), startIso: new Date(studySess.startTs).toISOString(), endIso: new Date().toISOString(),
+      id: 'ns104_' + Date.now(), startIso: new Date(studySess.startTs).toISOString(), endIso: new Date().toISOString(),
       durationMin: Number(((Date.now() - studySess.startTs) / 60000).toFixed(1)),
       avgIncludedCh: pts.length ? Number((studySess.goodChSum / pts.length).toFixed(2)) : 0,
       avgSnrDb: meanKey(pts, 'snr') !== null ? Number(meanKey(pts, 'snr').toFixed(1)) : null,
@@ -2837,9 +2860,9 @@
   function buildAiMarkdown() {
     const list = sessions.slice(0, 15).reverse(), days = Object.values(daysMap).sort((a,b)=>a.date.localeCompare(b.date)).slice(-14);
     const lines = [
-      '# NeuroSkill Muse 2 (V10.3 Final) 跨天状态与学习复盘报告', '',
+      '# NeuroSkill Muse 2 (V10.4 Final) 跨天状态与学习复盘报告', '',
       '## 标尺与指标说明',
-      '- 底层移植自开源 NeuroSkill (`skill-eeg`)：Overlap-Save 256/32 + 滤前真实 SNR + QualityMonitor 剔除坏通道 + 512/64 4Hz Hann PSD + 防重搏波防锁死 PPG + IMU 头姿。',
+      '- 底层移植自开源 NeuroSkill (`skill-eeg`)：DC 预置因果 IIR 级联（高通+双陷波+4阶低通，零块边界混叠）+ Hann 加窗滤前 SNR + Muse 2 带内 QualityMonitor 剔除坏通道 + 512/64 4Hz Hann PSD + 真·8–13Hz 跨通道谱相干 + 防重搏波防锁死 PPG + IMU 头姿。',
       '- 顶层双表：实时脑力电量（纯生理稳态测算，无倒计时/无重置）+ 连续用脑过热值（未压扁原始比值增幅判定，静坐不升温、高基线不趴死，放松/脱环自动散热）。',
       `- 睁闭眼标尺：${personalCalib ? `睁眼专注=${personalCalib.open.focus}/负荷=${personalCalib.open.load}/困倦=${personalCalib.open.drowsy}/清醒=${personalCalib.open.wake??52}，闭眼 Berger α反应率=${personalCalib.bergerRatio}× (${personalCalib.dateStr})` : '未校准'}`,
       '', '## 跨天底盘档案（抗漂移硬指标）',
@@ -2889,7 +2912,7 @@
     const legs = {
       curve: '蓝粗线=丝滑专注曲线（5秒中位数去毛刺+三次样条）· 绿虚线=脑力电量 · 红细线=困倦 · 橙细线=过热 · 脱环自动断笔留白',
       wave:  '4 通道滤波后实时脑电波形（±120 µV · 紫=TP9 · 蓝=AF7 · 绿=AF8 · 黄=TP10）',
-      spec:  'Overlap-Save 滤波前原始功率谱瀑布图（0–50 Hz · 8 Hz 刷新）'
+      spec:  'Hann 加窗滤波前原始功率谱瀑布图（0–50 Hz · 8 Hz 刷新）'
     };
     $('canvasLegend').textContent = legs[activeView];
     $('rangeBtn').style.display = activeView === 'curve' ? '' : 'none';
@@ -2900,19 +2923,21 @@
   $('auxLineBtn').addEventListener('click', () => { cfg.auxLines = !cfg.auxLines; saveCfg(); syncCfgUi(); drawMainCanvas(); });
   $('smoothBtn').addEventListener('click', () => { cfg.smooth = !cfg.smooth; saveCfg(); syncCfgUi(); });
   $('pngBtn').addEventListener('click', () => {
-    const a = document.createElement('a'); a.download = `neuroskill-v10.3-${Date.now()}.png`;
+    const a = document.createElement('a'); a.download = `neuroskill-v10.4-${Date.now()}.png`;
     a.href = $('mainCanvas').toDataURL('image/png'); a.click();
   });
 
   $('studyBtn').addEventListener('click', () => {
     if (!studySess) {
       if (!isMuse && !isDemo) { toast('请先连接 Muse 2（或点演示）'); return; }
+      settleOffHeadCooling(true);
       restMode = false; $('restBtn').className = ''; $('restBtn').textContent = '闭眼休息';
       studySess = { startTs: Date.now(), startHeat: Math.round(heatState.heat), samples: [], goodChSum: 0, curve: [] };
       $('studyBtn').textContent = '■ 结束学习'; $('studyBtn').className = 'danger';
       toast('已开始录制本场学习与全程专注曲线');
     } else {
       if (bucket5s.f.length >= 4) flushCurveBucket(Date.now());
+      settleOffHeadCooling(true);
       selRate = null; $('noteIn').value = '';
       document.querySelectorAll('.rate-btn').forEach(b => b.classList.remove('on'));
       const mins = ((Date.now() - studySess.startTs) / 60000).toFixed(1);
@@ -2959,7 +2984,7 @@
     else { wakeWanted=false; if(wakeLock){await wakeLock.release();wakeLock=null;} $('wakeBtn').textContent='防息屏: 关'; $('wakeBtn').className=''; }
   });
   document.addEventListener('visibilitychange', async () => { if (wakeWanted && document.visibilityState==='visible' && 'wakeLock' in navigator) { try { wakeLock = await navigator.wakeLock.request('screen'); } catch {} } });
-  // V10.3 修复：仅在蓝牙连接态直接划掉网页才触发兜底落盘，绝不抹掉已断开后的离线散热时长
+  // 仅在蓝牙连接态直接划掉网页才触发兜底落盘，绝不抹掉已断开后的离线散热时长
   window.addEventListener('pagehide', () => { if (isMuse && !isDemo) flushBeforeDisconnect(); });
 
   $('cmpA').addEventListener('change', renderCompare); $('cmpB').addEventListener('change', renderCompare);
@@ -2969,8 +2994,9 @@
     catch { const ta=document.createElement('textarea'); ta.value=md; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); toast('已复制简报'); }
   });
   $('dlJsonBtn').addEventListener('click', () => {
-    const a = document.createElement('a'); a.download = `neuroskill-muse2-v10.3-${getLogicalDate()}.json`;
-    a.href = URL.createObjectURL(new Blob([JSON.stringify({ version:'v10.3-final', exportedAt:new Date().toISOString(), cfg, personalCalib, heatState, daysMap, sessions }, null, 2)], { type:'application/json' }));
+    if (!isDemo) { settleOffHeadCooling(true); }
+    const a = document.createElement('a'); a.download = `neuroskill-muse2-v10.4-${getLogicalDate()}.json`;
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ version:'v10.4-final', exportedAt:new Date().toISOString(), cfg, personalCalib, heatState, daysMap, sessions }, null, 2)], { type:'application/json' }));
     a.click(); toast('已下载 JSON 备份');
   });
   $('restoreBtn').addEventListener('click', () => $('restoreFile').click());
@@ -2979,7 +3005,11 @@
     try {
       if (isDemo) stopDemo();
       const data = JSON.parse(await f.text());
-      if (data.personalCalib) { personalCalib = data.personalCalib; saveCalib(personalCalib); syncCalibUi(); }
+      if (data.personalCalib) {
+        const pc = sanitizeCalib(data.personalCalib);
+        if (pc) { personalCalib = pc; saveCalib(personalCalib); syncCalibUi(); }
+        else toast('备份中的旧版校准标尺受伪迹污染，已跳过（其余数据照常恢复）');
+      }
       if (data.daysMap) { daysMap = { ...daysMap, ...data.daysMap }; saveDaysMap(); todayProf = ensureDayProfile(getLogicalDate()); }
       if (Array.isArray(data.sessions)) for (const s of data.sessions) await dbPut(s);
       renderSessionsTab(); toast('备份已恢复');
@@ -2996,6 +3026,10 @@
     $('heatVal').textContent = Math.round(heatState.heat) + '%';
     $('heatFill').style.width = Math.round(heatState.heat) + '%';
     renderSessionsTab(); drawMainCanvas(); drawPpgCanvas();
+    if (legacyCorruptedCalibCleared) {
+      logMuse('检测到旧版受伪迹污染的异常校准标尺（睁眼 α 过高 / 无闭眼 Berger 反应），已自动清除');
+      toast('已自动清除旧版受伪迹污染的异常校准标尺，重连头环后可重新校准');
+    }
   })();
 })();
 </script>
