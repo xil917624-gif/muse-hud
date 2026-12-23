@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  希的EEG观测台 V11（Muse 2 硬件精校版：50+60Hz双频陷波/静止不误判Poor/因果IIR无混叠滤波/双向收缩峰PPG/四通道硬件锁相同步/后台免节流保活）
+  希的EEG观测台 V11.1（Muse 2 硬件精校版：IMU俯仰横滚轴向极性修正/消除650µV重预置破陷波与高通假慢波/四通道共享硬件时钟零相位差/双通道逐点同步眨眼/PPG极性切换与戴环防锁死/GATT预设队列与断连防假绿灯）
   Core DSP & metrics ported & adapted for Muse 2 from NeuroSkill (https://github.com/NeuroSkill-com/skill)
   SPDX-License-Identifier: GPL-3.0-only
 -->
@@ -8,7 +8,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>希的EEG观测台 · V11</title>
+<title>希的EEG观测台 · V11.1</title>
 <style>
   :root {
     --bg: #0b0e14;
@@ -184,7 +184,7 @@
     <div class="row-between">
       <div class="row-gap">
         <span class="brand-ring"><i></i></span>
-        <strong style="font-size:16px">希的EEG观测台 <span style="font-size:11px;color:var(--blue);font-weight:700">V11</span></strong>
+        <strong style="font-size:16px">希的EEG观测台 <span style="font-size:11px;color:var(--blue);font-weight:700">V11.1</span></strong>
         <span id="musePill" class="pill">DISCONNECTED</span>
         <span id="calibBadge" class="pill">未校准</span>
       </div>
@@ -216,7 +216,7 @@
       <div class="row-between">
         <div>
           <div id="verdictTitle" class="verdict-title">等待连接 Muse 2（可先点右上角「演示」看丝滑曲线）</div>
-          <div id="verdictSub" class="verdict-sub">V11 针对 Muse 2 硬件与学习场景全链路精校：50+60Hz 双频陷波、静止平视不误判红灯、因果 IIR 零混叠滤波、双向收缩峰 PPG 与后台免节流保活。</div>
+          <div id="verdictSub" class="verdict-sub">V11.1 针对 Muse 2 硬件与学习场景全链路精校：50+60Hz 双频稳态陷波、IMU 头姿轴向极性对齐、四通道共享硬件时钟零相位差、双向收缩峰防锁死 PPG 与后台免节流保活。</div>
         </div>
         <div class="row-gap">
           <button id="studyBtn" class="green">▶ 开始学习</button>
@@ -476,7 +476,7 @@
         <button id="wakeBtn">防息屏: 关</button>
         <button id="demoBtn2">演示模式</button>
       </div>
-      <div id="museLog" class="log-box">希的EEG观测台 V11 已就绪：50+60Hz 双频陷波、静止不误判红灯、因果 IIR 零混叠滤波、双向收缩峰 PPG、四通道硬件锁相同步与后台免节流保活已启用。</div>
+      <div id="museLog" class="log-box">希的EEG观测台 V11.1 已就绪：50+60Hz 双频稳态陷波、IMU 俯仰/横滚轴向极性对齐、四通道共享硬件时钟零相位差、双通道逐点同步眨眼、防锁死 PPG 与后台免节流保活已启用。</div>
     </div>
 
     <div class="card">
@@ -602,6 +602,7 @@
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const c01 = x => clamp(x, 0, 1);
   const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const escHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const nowStr = () => new Date().toTimeString().slice(0, 8);
   const hmStr = ts => new Date(ts).toTimeString().slice(0, 5);
   const getLogicalDate = (ts = Date.now()) => {
@@ -770,19 +771,19 @@
       }
       return stages;
     }
-    reset() {
+    reconfigure() {
       this.stages = this._buildStages();
       this.states = [0,1,2,3].map(() => this.stages.map(() => ({ z1: 0, z2: 0 })));
       this.primed = [false, false, false, false];
-      this.prevRaw = [0, 0, 0, 0];
+    }
+    reset() {
+      this.reconfigure();
       this.rawHist = [0,1,2,3].map(() => new Float32Array(FILTER_OVERLAP));
       this.rawReady = [false, false, false, false];
       this.queued = [[],[],[],[]]; this.pending = [[],[],[],[]];
-      this.syncMask = 0;
       this.latestSpecCol = null; this.latestRawSnr = [null, null, null, null];
       this._re = new Float32Array(FILTER_WINDOW); this._im = new Float32Array(FILTER_WINDOW);
     }
-    requestSync() { this.syncMask = 0x0f; }
     syncQueues() {
       const minLen = Math.min(this.queued[0].length, this.queued[1].length, this.queued[2].length, this.queued[3].length);
       for (let c = 0; c < 4; c++) {
@@ -807,12 +808,14 @@
       const specPower = [], rawSnr = [null, null, null, null];
       for (let ch = 0; ch < 4; ch++) {
         const q = this.queued[ch], hist = this.rawHist[ch];
-        if (!this.rawReady[ch]) { hist.fill(q[0]); this.rawReady[ch] = true; }
+        let hopMean = 0; for (let i = 0; i < FILTER_HOP; i++) hopMean += q[i]; hopMean /= FILTER_HOP;
+        if (!this.rawReady[ch]) { hist.fill(hopMean); this.rawReady[ch] = true; }
         if (!this.primed[ch] && this.stages.length) {
-          let dc = q[0];
+          // V11.1 修复：用 32 点(125ms=6.25/7.5个工频周期)均值做稳态初值预置，避免把工频波峰锁为直流；
+          // 并移除运行中 |x-prev|>650µV 单点重预置（Muse 2 硬件交流耦合无直流断崖，单点重预置会击穿50/60Hz陷波并在瞬态触碰后制造高通假慢波）
+          let dc = hopMean;
           for (let s = 0; s < this.stages.length; s++) dc = primeDf2t(this.stages[s], this.states[ch][s], dc);
           this.primed[ch] = true;
-          this.prevRaw[ch] = q[0];
         }
         const rawBlock = new Float32Array(n);
         rawBlock.set(hist, 0);
@@ -840,16 +843,10 @@
         }
         specPower.push(col);
 
-        // 2. 因果级联 IIR 时域逐点无混叠滤波输出（遇到戴环/脱轨 >650µV 直流断崖自动重预置，消除 0.5Hz 高通数秒长尾振铃）
+        // 2. 因果级联 IIR 时域逐点无混叠连续滤波输出
         const pend = this.pending[ch], sts = this.states[ch], stg = this.stages;
         for (let i = 0; i < FILTER_HOP; i++) {
-          const x = q[i];
-          if (stg.length && Math.abs(x - this.prevRaw[ch]) > 650) {
-            let dc = x;
-            for (let s = 0; s < stg.length; s++) dc = primeDf2t(stg[s], sts[s], dc);
-          }
-          this.prevRaw[ch] = x;
-          let y = x;
+          let y = isFinite(q[i]) ? q[i] : 0;
           for (let s = 0; s < stg.length; s++) y = stepDf2t(stg[s], sts[s], y);
           pend.push(y);
         }
@@ -876,8 +873,8 @@
     return (fs / Math.PI) * Math.asin(Math.min(1, Math.sqrt((dv / dl) / v) / 2));
   }
 
-  // V10.4 修复：针对 Muse 2 干电极 + p50 64Hz PPG 重构信号质量评估器
-  // 1) 滤除 50/60/100/120Hz 工频及其二次谐波，经 0.5Hz 高通 + 45Hz 低通严格提取 0.5–45Hz 真实脑电带（消除 <0.5Hz 松动电极慢漂掩盖高频白噪，以及 >50Hz 底噪造成“越静止越误判 Poor”）；
+  // V10.4 + V11.1 修复：针对 Muse 2 干电极 + p50 64Hz PPG 重构信号质量评估器
+  // 1) 滤除 50/60/100/120Hz 工频及其二次谐波，经 0.5Hz 高通 + 45Hz 低通严格提取 0.5–45Hz 真实脑电带；移除 >650µV 单点重预置防止大工频零点过冲打穿陷波器；
   // 2) 联合 25–45Hz 绝对高频噪声 RMS 判定肌电/悬空宽带白噪，低幅干净静息脑电（4–20µV）稳居绿灯 Good；
   // 3) 修正 Muse 2 12-bit ADC 真实贴轨削波检测（|raw| ≥ 995µV）与纯工频悬空天线识别（inBandRms < 1.8µV），并加入迟滞防闪烁。
   class QualityMonitor {
@@ -896,7 +893,6 @@
       this.stL = [0,1,2,3].map(() => this.lps.map(() => ({ z1: 0, z2: 0 })));
       this.stH = [0,1,2,3].map(() => ({ z1: 0, z2: 0 }));
       this.primed = [false, false, false, false];
-      this.prevRaw = [0, 0, 0, 0];
       this.lastQ = ['no_signal', 'no_signal', 'no_signal', 'no_signal'];
       this.badStreak = [0, 0, 0, 0]; this.goodStreak = [0, 0, 0, 0];
     }
@@ -907,16 +903,16 @@
       for (let j = 0; j < this.lps.length; j++) dc = primeDf2t(this.lps[j], this.stL[ch][j], dc);
       primeDf2t(this.hp25, this.stH[ch], dc);
       this.primed[ch] = true;
-      this.prevRaw[ch] = x0;
     }
     push(ch, samples) {
       if (ch < 0 || ch >= 4 || !samples.length) return;
       const buf = this.bufs[ch], nb = this.notched[ch], ib = this.inBand[ch], hb = this.hfBand[ch];
-      if (!this.primed[ch]) this._primeCh(ch, samples[0]);
+      if (!this.primed[ch]) {
+        let m0 = 0; for (let i = 0; i < samples.length; i++) m0 += samples[i];
+        this._primeCh(ch, m0 / samples.length);
+      }
       for (let i = 0; i < samples.length; i++) {
-        const s = samples[i]; buf.push(s);
-        if (Math.abs(s - this.prevRaw[ch]) > 650) this._primeCh(ch, s);
-        this.prevRaw[ch] = s;
+        const s = isFinite(samples[i]) ? samples[i] : 0; buf.push(s);
         let y = s;
         for (let j = 0; j < this.notches.length; j++) y = stepDf2t(this.notches[j], this.stN[ch][j], y);
         nb.push(y);
@@ -1135,7 +1131,7 @@
       this.win = [[],[],[],[]]; this.queued = [[],[],[],[]]; this.excluded = [false,false,false,false];
       this.cleanSamples = [0, 0, 0, 0]; this.onHead = [false, false, false, false];
       this.rawSnr = [null, null, null, null];
-      this.alphaBase = 0; this.snapCount = 0; this.latest = null;
+      this.alphaBase = 0; this.snapCount = 0; this._heavyTick = 0; this.latest = null;
       this._heavy = { se: 0, pac: 0, echt: 0 };
       this.clenchBase = 8; this.clenchCount = 0; this.clenchTimes = []; this.inClench = false; this.lastClenchTs = 0;
     }
@@ -1184,7 +1180,8 @@
 
       for (let ch=0;ch<4;ch++) {
         const re = this._re, im = this._im, rw = this.win[ch];
-        for (let i=0;i<n;i++) { re[i] = rw[i]*this.hann[i]; im[i] = 0; }
+        let wMean = 0; for (let i=0;i<n;i++) wMean += rw[i]; wMean /= n;
+        for (let i=0;i<n;i++) { re[i] = (rw[i] - wMean)*this.hann[i]; im[i] = 0; }
         fftInPlace(re, im, FFT512, false);
         const psdRaw = new Float32Array(nOne), psdSc = new Float32Array(nOne);
         for (let k=0;k<nOne;k++) {
@@ -1238,7 +1235,7 @@
         alphaAbsS += ap[2]; sefS += sef95Fn(psd50, binHz); scS += centroidFn(psd50, binHz);
       }
 
-      if (tempGammaCnt > 0 && !settling) {
+      if (tempGammaCnt > 0 && anyGood && !settling) {
         const tg = tempGammaSum / tempGammaCnt;
         this.clenchBase = this.snapCount < 8
           ? clamp(tg, 2, 35)
@@ -1305,7 +1302,8 @@
       const mood = clamp(50 + 20*clamp(faa*5,-1,1) + 15*((1-Math.min(tar,3)/3)-0.5) + 15*(Math.min(bar,3)/3-0.5), 0, 100);
 
       let haS=0, hmS=0, hcS=0, peS=0, hfdS=0, dfaS=0, seS=0, pacS=0, echtS=0;
-      const runH = (this.snapCount % 2 === 1) || (this._heavy.se === 0 && this._heavy.echt === 0);
+      this._heavyTick = (this._heavyTick + 1) & 1;
+      const runH = (this._heavyTick === 1) || (this._heavy.se === 0 && this._heavy.echt === 0);
       for (let ch=0;ch<4;ch++) {
         if (!inc[ch]) continue;
         const w = this.win[ch], [ha, hm, hc] = hjorthParams(w);
@@ -1374,7 +1372,7 @@
     }
   }
 
-  /* ==================== 5. ArtifactDetector（防双通道重复记2次 + 自带去直流） & HeadPoseTracker ==================== */
+  /* ==================== 5. ArtifactDetector（双通道逐样本锁步防重计 + 自带去直流） & HeadPoseTracker ==================== */
   class ArtifactDetector {
     constructor() { this.reset(); }
     reset() {
@@ -1382,43 +1380,41 @@
       this.inB = [false, false]; this.globalRef = 0;
       this.cnt = 0; this.times = []; this.sCnt = 0;
     }
-    push(ch, samples, isGood = true) {
-      const slot = ch===1 ? 0 : (ch===2 ? 1 : -1); if (slot<0) return;
+    pushPair(s1, s2, ok1 = true, ok2 = true) {
+      const len = Math.min(s1.length, s2.length);
+      if (!len) return;
       const refN = Math.floor(BLINK_REFRACTORY_S * MUSE_SAMPLE_RATE);
       const dcA = 1 / (MUSE_SAMPLE_RATE * 1.2), baseA = 1 / (MUSE_SAMPLE_RATE * 2.0);
       const win = Math.floor(BLINK_RATE_WINDOW_S * MUSE_SAMPLE_RATE);
-      for (let i=0;i<samples.length;i++) {
-        if (slot===0) {
-          this.sCnt++;
-          if (this.globalRef > 0) this.globalRef--;
-        }
-        const raw = samples[i];
-        if (this.dc[slot] === null) this.dc[slot] = raw;
-        else this.dc[slot] += dcA * (raw - this.dc[slot]);
-        if (!isGood) {
-          this.inB[slot] = false;
-          continue;
-        }
-        const av = Math.abs(raw - this.dc[slot]);
-        // 仅在非眨眼尖峰区慢速更新基线，避免频繁眨眼把自身阈值顶死
-        if (av <= this.base[slot] * 3.2 + 25) {
-          this.base[slot] = clamp(this.base[slot] + baseA * (av - this.base[slot]), 6, 65);
-        }
-        const th = Math.max(BLINK_THRESHOLD_UV, this.base[slot] * 4.0);
-        if (this.globalRef > 0) {
-          if (av < th * 0.65) this.inB[slot] = false;
-          continue;
-        }
-        if (av > th) {
-          if (!this.inB[slot]) {
-            // 双眼同步眨眼共享 globalRef 不应期：AF7 与 AF8 同时越限只计 1 次真实眨眼
-            this.inB[0] = true; this.inB[1] = true;
-            this.cnt++; this.globalRef = refN; this.times.push(this.sCnt);
-            const cut = Math.max(0, this.sCnt - win - MUSE_SAMPLE_RATE);
-            while (this.times.length && this.times[0] < cut) this.times.shift();
+      const arrs = [s1, s2], oks = [ok1, ok2];
+      for (let i = 0; i < len; i++) {
+        this.sCnt++;
+        if (this.globalRef > 0) this.globalRef--;
+        let triggered = false;
+        for (let slot = 0; slot < 2; slot++) {
+          const raw = arrs[slot][i];
+          if (this.dc[slot] === null) this.dc[slot] = raw;
+          else this.dc[slot] += dcA * (raw - this.dc[slot]);
+          if (!oks[slot]) { this.inB[slot] = false; continue; }
+          const av = Math.abs(raw - this.dc[slot]);
+          // 仅在非眨眼尖峰区慢速更新基线，避免频繁眨眼把自身阈值顶死
+          if (av <= this.base[slot] * 3.2 + 25) {
+            this.base[slot] = clamp(this.base[slot] + baseA * (av - this.base[slot]), 6, 65);
           }
-        } else {
-          this.inB[slot] = false;
+          const th = Math.max(BLINK_THRESHOLD_UV, this.base[slot] * 4.0);
+          if (av > th) {
+            if (this.globalRef === 0 && !triggered && !this.inB[slot]) triggered = true;
+            this.inB[slot] = true;
+          } else if (av < th * 0.65) {
+            this.inB[slot] = false;
+          }
+        }
+        if (triggered) {
+          // 双眼逐样本同步共享 globalRef 不应期：消除块级先后扣减不应期导致 AF8 双相回弹峰被重复计为 2 次眨眼
+          this.inB[0] = true; this.inB[1] = true;
+          this.cnt++; this.globalRef = refN; this.times.push(this.sCnt);
+          const cut = Math.max(0, this.sCnt - win - MUSE_SAMPLE_RATE);
+          while (this.times.length && this.times[0] < cut) this.times.shift();
         }
       }
     }
@@ -1439,10 +1435,11 @@
     reset() { this.pitch=0; this.roll=0; this.yaw=0; this.angEma=0; this.init=false; this.pH=[]; this.yH=[]; this.nods=0; this.shakes=0; this.nRef=0; this.sRef=0; }
     update(acc, gyr) {
       const dt = 1/IMU_SAMPLE_RATE, [ax,ay,az]=acc, [gx,gy,gz]=gyr;
-      const ap = Math.atan2(ax, Math.hypot(ay,az))*180/Math.PI, ar = Math.atan2(ay, Math.hypot(ax,az))*180/Math.PI;
+      // V11.1 修复：对齐 Muse 2 官方 IMU 右手系（低头时 Accel.X>0、抬头<0；Gyro.Y 为俯仰角速度[抬头>0]，Gyro.X 为横滚角速度[右倾>0]）
+      const ap = Math.atan2(-ax, Math.hypot(ay,az))*180/Math.PI, ar = Math.atan2(ay, Math.hypot(ax,az))*180/Math.PI;
       if (!this.init) { this.pitch=ap; this.roll=ar; this.init=true; return; }
-      this.pitch = HEAD_POSE_ALPHA*(this.pitch + gx*dt) + (1-HEAD_POSE_ALPHA)*ap;
-      this.roll  = HEAD_POSE_ALPHA*(this.roll  + gy*dt) + (1-HEAD_POSE_ALPHA)*ar;
+      this.pitch = HEAD_POSE_ALPHA*(this.pitch + gy*dt) + (1-HEAD_POSE_ALPHA)*ap;
+      this.roll  = HEAD_POSE_ALPHA*(this.roll  + gx*dt) + (1-HEAD_POSE_ALPHA)*ar;
       this.yaw  += gz*dt;
       const av = Math.hypot(gx,gy,gz);
       this.angEma += (1 - Math.exp(-dt/HEAD_POSE_STILL_TAU_S))*(av - this.angEma);
@@ -1461,7 +1458,7 @@
     }
   }
 
-  /* ==================== 6. 三通道 PPG 光学（V10.4 升级：收缩期峰值包络 + 抛物线亚采样插值 + 64Hz 硬件时钟防抖） ==================== */
+  /* ==================== 6. 三通道 PPG 光学（V11.1 升级：双向极性翻转相位保护 + 戴环光强缓坡防锁死 + 抛物线亚采样插值） ==================== */
   class Bq1 {
     constructor(type, f0, q, fs) {
       const w0=2*Math.PI*f0/fs, c=Math.cos(w0), s=Math.sin(w0), a=s/(2*q);
@@ -1488,7 +1485,7 @@
     }
     reset() {
       this.irHp.reset(); this.irLp.reset(); this.rdHp.reset(); this.rdLp.reset(); this.ambHp.reset();
-      this.idx=0; this.p1=0; this.p2=0; this.lastPkPos=0; this.lastPkAmp=0;
+      this.idx=0; this.p1=0; this.p2=0; this.lastPkPos=0; this.lastPkAmp=0; this.settleLeft=0;
       this.irEnv=30; this.pkEnv=50; this.rdEnv=30;
       this.posCrest=25; this.negCrest=25; this.pol=1;
       this.irPrimed=false; this.rdPrimed=false; this.ambPrimed=false;
@@ -1510,53 +1507,85 @@
     }
     pushRed(v) {
       this.rawRd = v;
-      if (!this.rdPrimed || Math.abs(v - this.prevRdRaw) > 15000) {
-        const h0 = this.rdHp.prime(v); this.rdLp.prime(h0); this.rdPrimed = true;
+      const physMax = this.dcRd > 5000 ? clamp(this.dcRd * 0.008, 600, 3200) : 1800;
+      const stepLim = this.dcRd > 5000 ? Math.max(6000, this.dcRd * 0.025) : 8000;
+      if (!this.rdPrimed || Math.abs(v - this.prevRdRaw) > 6000 || (this.dcRd > 0 && Math.abs(v - this.dcRd) > stepLim)) {
+        const h0 = this.rdHp.prime(v); this.rdLp.prime(h0); this.rdPrimed = true; this.dcRd = v;
       }
       this.prevRdRaw = v;
       this.dcRd = this.dcRd ? (this.dcRd * 0.985 + v * 0.015) : v;
-      const y = this.rdLp.step(this.rdHp.step(v));
-      const yCap = Math.min(Math.abs(y), Math.max(600, this.rdEnv * 4.5));
-      this.rdEnv = this.rdEnv * 0.985 + yCap * 0.015;
-      this.bufRd[this.posR] = y * this.pol; this.hasRd = true; this.posR = (this.posR + 1) & 255;
+      const yHp = this.rdHp.step(v);
+      let y = this.rdLp.step(yHp);
+      if (Math.abs(yHp) > physMax * 1.8 || Math.abs(y) > physMax * 1.5) {
+        const h0 = this.rdHp.prime(v); y = this.rdLp.prime(h0);
+        this.dcRd = v; this.rdEnv = Math.min(this.rdEnv, 80);
+      }
+      const cap = Math.min(physMax, Math.max(400, this.rdEnv * 3.8));
+      if (Math.abs(y) <= physMax) {
+        this.rdEnv = this.rdEnv * 0.985 + Math.min(Math.abs(y), cap) * 0.015;
+      }
+      this.bufRd[this.posR] = clamp(y * this.pol, -physMax, physMax); this.hasRd = true; this.posR = (this.posR + 1) & 255;
     }
     pushIr(v) {
       this.rawIr = v;
-      if (!this.irPrimed || Math.abs(v - this.prevIrRaw) > 15000) {
+      // 额头反射式 PPG 真实心脏灌注脉搏幅度约为 DC 的 0.04%–0.6%（~150–1800 counts）；超此范围均为戴环/滑动光学缓坡伪迹
+      const physMax = this.dcIr > 5000 ? clamp(this.dcIr * 0.008, 600, 3200) : 1800;
+      const stepLim = this.dcIr > 5000 ? Math.max(6000, this.dcIr * 0.025) : 8000;
+      if (!this.irPrimed || Math.abs(v - this.prevIrRaw) > 6000 || (this.dcIr > 0 && Math.abs(v - this.dcIr) > stepLim)) {
         const h0 = this.irHp.prime(v); this.irLp.prime(h0);
-        this.irPrimed = true; this.p1 = 0; this.p2 = 0;
+        this.irPrimed = true; this.dcIr = v; this.p1 = 0; this.p2 = 0;
+        this.lastPkPos = 0; this.lastPkAmp = 0; this.settleLeft = 16;
       }
       this.prevIrRaw = v;
       this.dcIr = this.dcIr ? (this.dcIr * 0.985 + v * 0.015) : v;
-      const y = this.irLp.step(this.irHp.step(v));
+      const yHp = this.irHp.step(v);
+      let y = this.irLp.step(yHp);
+      if (Math.abs(yHp) > physMax * 1.8 || Math.abs(y) > physMax * 1.5) {
+        const h0 = this.irHp.prime(v); y = this.irLp.prime(h0);
+        this.dcIr = v; this.p1 = 0; this.p2 = 0;
+        this.lastPkPos = 0; this.lastPkAmp = 0; this.settleLeft = 16;
+        this.irEnv = Math.min(this.irEnv, 80); this.pkEnv = Math.min(this.pkEnv, 120);
+      }
       this.idx++;
+      if (this.settleLeft > 0) this.settleLeft--;
 
-      const cap = Math.max(600, this.irEnv * 4.5);
-      const ay = Math.min(Math.abs(y), cap);
-      this.irEnv = this.irEnv * 0.985 + ay * 0.015;
+      const cap = Math.min(physMax, Math.max(400, this.irEnv * 3.8));
+      if (Math.abs(y) <= physMax) {
+        this.irEnv = this.irEnv * 0.985 + Math.min(Math.abs(y), cap) * 0.015;
+      }
 
-      // 正/负双向收缩峰极性自适应锁定：额头反射式 PPG 充血吸光常呈尖锐负向收缩谷，自动锁定更尖锐一侧可将 HRV 抖动降低一个数量级
+      // 正/负双向收缩峰极性自适应锁定：极性切换时必须重置上一拍峰值相位锚点 lastPkPos，杜绝峰-谷跨半拍伪差污染 RMSSD/SDNN
       this.posCrest = Math.max(8, Math.min(this.posCrest * 0.9965, cap));
       this.negCrest = Math.max(8, Math.min(this.negCrest * 0.9965, cap));
       if (y > 0 && y <= cap && y > this.posCrest) this.posCrest += 0.35 * (y - this.posCrest);
       if (y < 0 && -y <= cap && -y > this.negCrest) this.negCrest += 0.35 * (-y - this.negCrest);
       if (this.pol === 1 && this.negCrest > this.posCrest * 1.24 && this.idx > 48) {
         this.pol = -1; this.pkEnv = this.negCrest; this.p1 = 0; this.p2 = 0;
+        this.lastPkPos = 0; this.lastPkAmp = 0; this.rejectStreak = 0;
+        const curS = this.idx / PPG_SAMPLE_RATE;
+        while (this.ibis.length && curS - this.ibis[this.ibis.length - 1].tSec < 2.0) this.ibis.pop();
         if (this.ibis.length < 4) this.clearBeats();
       } else if (this.pol === -1 && this.posCrest > this.negCrest * 1.28 && this.idx > 48) {
         this.pol = 1; this.pkEnv = this.posCrest; this.p1 = 0; this.p2 = 0;
+        this.lastPkPos = 0; this.lastPkAmp = 0; this.rejectStreak = 0;
+        const curS = this.idx / PPG_SAMPLE_RATE;
+        while (this.ibis.length && curS - this.ibis[this.ibis.length - 1].tSec < 2.0) this.ibis.pop();
         if (this.ibis.length < 4) this.clearBeats();
       }
 
-      const s = y * this.pol;
-      this.bufIr[this.posI] = s; this.hasIr = true; this.posI = (this.posI + 1) & 255;
+      const s = clamp(y * this.pol, -physMax * 1.2, physMax * 1.2);
+      this.bufIr[this.posI] = clamp(s, -physMax, physMax); this.hasIr = true; this.posI = (this.posI + 1) & 255;
 
-      this.pkEnv = Math.max(this.irEnv * 1.15, Math.min(this.pkEnv * 0.992, cap));
-      if (s > 0 && s <= cap) this.pkEnv = Math.max(this.pkEnv, Math.min(s, this.pkEnv * 2.2 + 40));
+      // 仅在局部极大值处平滑抬升收缩峰包络 pkEnv（杜绝逐样本 ×2.2 在缓坡尾段连乘爆炸把阈值顶死 10–20 秒）
+      this.pkEnv = Math.max(this.irEnv * 1.15, Math.min(this.pkEnv * 0.991, cap));
       const minValidAmp = Math.max(10, this.dcIr * 0.00003);
+      if (this.settleLeft === 0 && this.dcIr >= 5000 && this.p1 > this.p2 && this.p1 >= s && this.p1 > minValidAmp) {
+        const pkCand = Math.min(this.p1, cap);
+        if (pkCand > this.pkEnv) this.pkEnv += 0.45 * (pkCand - this.pkEnv);
+      }
       const th = Math.max(minValidAmp, this.pkEnv * 0.52);
 
-      if (this.dcIr >= 5000 && this.p1 > this.p2 && this.p1 >= s && this.p1 > th) {
+      if (this.settleLeft === 0 && this.dcIr >= 5000 && this.p1 > this.p2 && this.p1 >= s && this.p1 > th) {
         const denom = this.p2 - 2 * this.p1 + s;
         const frac = Math.abs(denom) > 1e-6 ? clamp(0.5 * (this.p2 - s) / denom, -0.5, 0.5) : 0;
         const pkPos = (this.idx - 1) + frac;
@@ -1801,9 +1830,9 @@
   let bucket5s = { f: [], l: [], d: [], c: [], h: [], stCnt: {} };
   let lastBucketTs = 0, lastSnapTs = 0, lastDayTickTs = 0, lastUiTs = 0, lastDiagTs = 0, lastDiagQKey = '', saveTick = 0;
 
-  let museDevice=null, museServer=null, museService=null, controlChar=null, ppgSubs=false;
+  let museDevice=null, museServer=null, museService=null, controlChar=null, ppgSubMask=[false, false, false];
   let isMuse=false, isDemo=false, demoTimer=null, rafId=null, wakeLock=null, wakeWanted=false;
-  let gattBusy=false, keepAliveTimer=null, lastKeepAliveTs=0;
+  let gattBusy=false, presetPending=false, keepAliveTimer=null, lastKeepAliveTs=0;
   let lastAcc = [0,0,1], lastGyr = [0,0,0], gyroQueue = [];
 
   let restMode = false, studySess = null, selRate = null, calibRun = null, selectedReplayId = null;
@@ -1889,18 +1918,22 @@
       const qList = qualMon.allInspect();
       bandAn.setExcluded(
         qList.map(x => x.q === 'poor' || x.q === 'no_signal'),
-        qList.map(x => x.q !== 'no_signal' && x.clips < QUALITY_POOR_CLIPS && x.rms < 380)
+        qList.map(x => x.q !== 'no_signal' && x.clips < QUALITY_POOR_CLIPS && x.rms < 380 && (x.share === null || x.share < 0.85))
       );
       let updated = false;
+      const filts = [0,1,2,3].map(c => eegFilter.drain(c));
       for (let c = 0; c < 4; c++) {
-        const filt = eegFilter.drain(c);
+        const filt = filts[c];
         if (!filt.length) continue;
         const wb = waveBufs[c]; let p = wavePos[c];
         for (let i = 0; i < filt.length; i++) { wb[p] = filt[i]; p = (p + 1) % WAVE_LEN; }
         wavePos[c] = p;
-        const chOk = (qList[c].q === 'good' || qList[c].q === 'fair');
-        artDet.push(c, filt, chOk);
-        if (bandAn.push(c, filt)) updated = true;
+      }
+      // V11.1：AF7/AF8 逐样本交错送入眨眼检测，两通道共享不应期严格同步
+      const okOf = c => (qList[c].q === 'good' || qList[c].q === 'fair');
+      artDet.pushPair(filts[1], filts[2], okOf(1), okOf(2));
+      for (let c = 0; c < 4; c++) {
+        if (filts[c].length && bandAn.push(c, filts[c])) updated = true;
       }
       if (updated && bandAn.latest) onSnapshot(bandAn.latest, qList);
     }
@@ -2512,10 +2545,13 @@
     if (activeView === 'spec') {
       if (!specCols.length) { ctx.fillStyle='#64748b'; ctx.font='12px sans-serif'; ctx.fillText('连接后实时滚动 0–50 Hz 原始频谱瀑布图...', 12, H/2); return; }
       const cols = specCols.length, cw = W / Math.max(140, cols), rh = H / SPEC_N_FREQ;
+      const actCh = [0,1,2,3].filter(i => !bandAn.excluded[i]);
+      const useCh = actCh.length ? actCh : [0,1,2,3];
       for (let c = 0; c < cols; c++) {
         const chArr = specCols[c], x = W - (cols - c) * cw;
         for (let f = 0; f < SPEC_N_FREQ; f++) {
-          const p = (chArr[0][f] + chArr[1][f] + chArr[2][f] + chArr[3][f]) / 4;
+          let pSum = 0; for (let k = 0; k < useCh.length; k++) pSum += chArr[useCh[k]][f];
+          const p = pSum / useCh.length;
           const db = clamp((10 * Math.log10(p + 1e-6) + 5) / 42, 0, 1);
           ctx.fillStyle = `hsl(${250 - db * 240}, 86%, ${10 + db * 48}%)`;
           ctx.fillRect(x, H - (f + 1) * rh, cw + 1, rh + 1);
@@ -2651,14 +2687,16 @@
   function encodeCmd(cmd) { const b = new TextEncoder().encode('X' + cmd + '\n'); b[0] = b.length - 1; return b; }
   async function sendCmd(cmd, preferAck = true) {
     if (!controlChar) return;
-    const d = encodeCmd(cmd);
+    const d = encodeCmd(cmd), ch = controlChar;
+    // V11.1：每次 GATT 写入加 2.5s 超时，防止安卓 Web Bluetooth 偶发写挂起把 gattBusy 永久锁死（预设/保活全部失效 → 30s 后头环看门狗断连）
+    const w = (fn) => withTimeout(fn.call(ch, d), 2500, '指令 ' + cmd);
     if (preferAck) {
-      if (controlChar.writeValueWithResponse) { try { await controlChar.writeValueWithResponse(d); return; } catch {} }
-      if (controlChar.writeValue) { try { await controlChar.writeValue(d); return; } catch {} }
-      if (controlChar.writeValueWithoutResponse) await controlChar.writeValueWithoutResponse(d);
+      if (ch.writeValueWithResponse) { try { await w(ch.writeValueWithResponse); return; } catch {} }
+      if (ch.writeValue) { try { await w(ch.writeValue); return; } catch {} }
+      if (ch.writeValueWithoutResponse) await w(ch.writeValueWithoutResponse);
     } else {
-      if (controlChar.writeValueWithoutResponse) { try { await controlChar.writeValueWithoutResponse(d); return; } catch {} }
-      if (controlChar.writeValue) await controlChar.writeValue(d);
+      if (ch.writeValueWithoutResponse) { try { await w(ch.writeValueWithoutResponse); return; } catch {} }
+      if (ch.writeValue) await w(ch.writeValue);
     }
   }
   // 双驱动保活：Chrome 后台标签页超 5 分钟会把 setInterval 节流至 60s（超过 Muse 2 30s 硬件看门狗导致断连），
@@ -2669,7 +2707,12 @@
     if (now - lastKeepAliveTs < 12000) return;
     lastKeepAliveTs = now;
     gattBusy = true;
-    sendCmd('k', false).catch(() => {}).finally(() => { gattBusy = false; });
+    sendCmd('k', false)
+      .catch(() => { lastKeepAliveTs = Date.now() - 9000; })   // 写失败 3s 后重试，而非干等 12s 逼近看门狗
+      .finally(() => {
+        gattBusy = false;
+        if (presetPending && isMuse && controlChar) { presetPending = false; applyPreset(false); }
+      });
   }
   function startKeepAlive() {
     stopKeepAlive();
@@ -2678,13 +2721,14 @@
   }
   function stopKeepAlive() { if (keepAliveTimer) { clearInterval(keepAliveTimer); keepAliveTimer = null; } }
 
-  // 蓝牙硬件序号锁相同步：利用 Muse 2 四通道同源 256Hz 晶振的 16-bit 包序号，拦截重复/乱序旧包，
-  // 1–16 包短抖动（≤0.75s）按硬件时钟差线性插补，超长断流共享推进 eegSkip，保证任意丢包下四通道精确到 0 样本偏差。
+  // V11.1 四通道共享硬件时钟：Muse 2 的 TP9/AF7/AF8/TP10 四个特征在同一 12 点 ADC 帧上携带完全相同的 16-bit 包序号，
+  // 故用一个共享序号锚点把每个包映射到统一的绝对样本位置，各通道只按自己的写入游标补齐/丢弃，
+  // 杜绝 V11 各通道独立锚定首包导致的 12×k 点（46.9ms≈α 波 180°）永久相位差，以及单通道断流时整体错位。
   let bleSeq = {}, lastEegVal = [null, null, null, null];
-  let eegHwPos = [0, 0, 0, 0], eegIngPos = [0, 0, 0, 0], eegSkip = 0;
+  let eegRefSeq = null, eegRefAbs = 0, eegIngPos = [0, 0, 0, 0];
   function resetBleSeq() {
     bleSeq = {}; lastEegVal = [null, null, null, null];
-    eegHwPos = [0, 0, 0, 0]; eegIngPos = [0, 0, 0, 0]; eegSkip = 0;
+    eegRefSeq = null; eegRefAbs = 0; eegIngPos = [0, 0, 0, 0];
   }
   function bleMissing(key, dv, maxFill = 16) {
     const seq = dv.getUint16(0, false), last = bleSeq[key];
@@ -2700,20 +2744,45 @@
     for (let i = 0; i < n; i++) f[i] = a + (b - a) * (i + 1) / (n + 1);
     return f;
   }
+  function realignEegQueues(newBase) {
+    // 把四通道滤波队列统一裁剪到绝对样本位置 newBase 之后，保证队首严格对齐
+    for (let c = 0; c < 4; c++) {
+      const q = eegFilter.queued[c];
+      const keep = clamp(eegIngPos[c] - newBase, 0, q.length);
+      if (q.length > keep) q.splice(0, q.length - keep);
+      eegIngPos[c] = newBase + keep;
+    }
+    bandAn.syncQueues();
+  }
   function onEegBle(ch, dv) {
     if (dv.byteLength < 20) return;
-    if (ch === 0) maybeSendKeepAlive();
-    const key = 'e' + ch, seq = dv.getUint16(0, false), last = bleSeq[key];
-    let gap = 1;
-    if (last !== undefined) {
-      gap = (seq - last) & 0xffff;
-      if (gap === 0 || gap > 0x8000) return;
+    maybeSendKeepAlive();
+    const seq = dv.getUint16(0, false);
+    let pktAbs;
+    if (eegRefSeq === null) {
+      eegRefSeq = seq; eegRefAbs = 0; pktAbs = 0;
+    } else {
+      let d = (seq - eegRefSeq) & 0xffff;
+      if (d >= 0x8000) d -= 0x10000;
+      if (d < -32 || d > 256) {
+        // 超 12s 断流或固件序号复位：四通道统一重新锚定
+        eegRefSeq = seq; eegRefAbs = 0; pktAbs = 0;
+        for (let c = 0; c < 4; c++) { eegFilter.queued[c].length = 0; eegIngPos[c] = 0; }
+        bandAn.syncQueues();
+      } else {
+        pktAbs = eegRefAbs + d;
+        if (d > 0) { eegRefSeq = seq; eegRefAbs = pktAbs; }
+      }
     }
-    bleSeq[key] = seq;
-    eegHwPos[ch] += gap * 12;
-    let need = eegHwPos[ch] - eegSkip - eegIngPos[ch];
-    if (need > 17 * 12) { eegSkip += (need - 12); need = 12; }
-    if (need <= 0) return;
+    if (pktAbs < 0) return;
+    const targetEnd = (pktAbs + 1) * 12;
+    let need = targetEnd - eegIngPos[ch];
+    if (need <= 0) return;                       // 重复包 / 已写入的旧包
+    if (need > 17 * 12) {                        // 单通道或整体断流 >0.75s：四通道统一裁到本包起点，不插补长段假数据
+      realignEegQueues(pktAbs * 12);
+      need = targetEnd - eegIngPos[ch];
+      if (need <= 0) return;
+    }
 
     const out = new Float64Array(12); let j = 0;
     for (let i = 0; i < 18; i += 3) {
@@ -2724,14 +2793,14 @@
     if (need > 12) {
       const fillN = need - 12;
       const fillArr = lastEegVal[ch] !== null ? linFill(lastEegVal[ch], out[0], fillN) : new Float64Array(fillN).fill(out[0]);
-      ingestEeg(ch, fillArr);
       eegIngPos[ch] += fillN;
+      ingestEeg(ch, fillArr);
     }
     const take = Math.min(12, need);
     const slice = take === 12 ? out : out.subarray(12 - take);
     lastEegVal[ch] = out[11];
-    ingestEeg(ch, slice);
     eegIngPos[ch] += take;
+    ingestEeg(ch, slice);
   }
   function onAccelBle(dv) {
     if (dv.byteLength < 20) return;
@@ -2767,39 +2836,82 @@
     }
     for (let i = 0; i < 6; i++) fn(v[i]);
   }
-  function onTelemBle(dv) {
-    if (dv.byteLength < 4) return;
-    const bat = Math.round(dv.getUint16(2, false) / 512);
-    if (bat >= 0 && bat <= 100) {
-      $('batFill').style.width = bat + '%'; $('batTxt').textContent = bat + '%';
-      $('batFill').style.background = bat < 20 ? '#ef4444' : '#22c55e';
+  function setBatteryUi(bat) {
+    const b = Math.round(bat);
+    if (b >= 0 && b <= 100) {
+      $('batFill').style.width = b + '%'; $('batTxt').textContent = b + '%';
+      $('batFill').style.background = b < 20 ? '#ef4444' : '#22c55e';
     }
   }
-  async function applyPreset() {
-    if (!isMuse || !controlChar || gattBusy) return;
-    gattBusy = true;
+  function onTelemBle(dv) {
+    if (dv.byteLength < 4) return;
+    setBatteryUi(dv.getUint16(2, false) / 512);
+  }
+  let ctrlBuf = '';
+  const utf8Dec = new TextDecoder();
+  function onControlBle(dv) {
+    if (!dv || dv.byteLength < 2) return;
+    const len = Math.min(dv.getUint8(0), dv.byteLength - 1);
+    if (len <= 0) return;
+    ctrlBuf += utf8Dec.decode(new Uint8Array(dv.buffer, dv.byteOffset + 1, len));
+    if (ctrlBuf.length > 1024) ctrlBuf = ctrlBuf.slice(-512);
+    let sIdx = ctrlBuf.indexOf('{'), eIdx = ctrlBuf.indexOf('}', sIdx + 1);
+    while (sIdx !== -1 && eIdx !== -1) {
+      try {
+        const obj = JSON.parse(ctrlBuf.slice(sIdx, eIdx + 1));
+        if (typeof obj.bp === 'number') setBatteryUi(obj.bp);
+      } catch {}
+      ctrlBuf = ctrlBuf.slice(eIdx + 1);
+      sIdx = ctrlBuf.indexOf('{'); eIdx = sIdx !== -1 ? ctrlBuf.indexOf('}', sIdx + 1) : -1;
+    }
+  }
+  const ppgHandlers = [null, null, null];
+  async function applyPreset(isInitial = false) {
+    if (!isMuse || !controlChar) return;
+    // V11.1：GATT 忙（保活写入/上一次预设进行中）时挂起而非静默丢弃，结束后自动补执行，避免 PPG 开关界面已变但头环未切换
+    if (gattBusy) { presetPending = true; return; }
+    gattBusy = true; presetPending = false;
     try {
       await sendCmd('h', true); await sleep(80);
-      resetDspBuffersOnly();
-      if (cfg.ppgOn && !ppgSubs && museService) {
-        for (const [uuid, fn, key, lastRaw] of [
+      if (isInitial) resetDspBuffersOnly();
+      if (cfg.ppgOn && museService) {
+        const defs = [
           [PPG_AMB_UUID, v => ppgEng.pushAmb(v), 'pa', () => ppgEng.rawAmb],
           [PPG_IR_UUID,  v => ppgEng.pushIr(v),  'pi', () => ppgEng.rawIr],
           [PPG_RED_UUID, v => ppgEng.pushRed(v), 'pr', () => ppgEng.rawRd]
-        ]) {
+        ];
+        let newly = 0;
+        for (let idx = 0; idx < 3; idx++) {
+          if (ppgSubMask[idx]) continue;
+          const [uuid, fn, key, lastRaw] = defs[idx];
+          let pc = null;
           try {
-            const pc = await withTimeout(museService.getCharacteristic(uuid), 4500, 'PPG');
-            pc.addEventListener('characteristicvaluechanged', e => unpackPpg(e.target.value, fn, key, lastRaw));
-            await pc.startNotifications(); await sleep(35);
-          } catch {}
+            pc = await withTimeout(museService.getCharacteristic(uuid), 4500, 'PPG');
+            if (!ppgHandlers[idx]) ppgHandlers[idx] = e => unpackPpg(e.target.value, fn, key, lastRaw);
+            pc.removeEventListener('characteristicvaluechanged', ppgHandlers[idx]);
+            pc.addEventListener('characteristicvaluechanged', ppgHandlers[idx]);
+            await withTimeout(pc.startNotifications(), 4500, 'PPG订阅'); await sleep(35);
+            ppgSubMask[idx] = true; newly++;
+          } catch {
+            try { if (pc) pc.removeEventListener('characteristicvaluechanged', ppgHandlers[idx]); } catch {}
+          }
         }
-        ppgSubs = true; logMuse('PPG 三路光学通道 (Ambient/IR/Red) 已订阅');
+        if (newly) logMuse(`PPG 光学通道已订阅 ${ppgSubMask.filter(Boolean).length}/3 (Ambient/IR/Red)`);
       }
       await sendCmd(cfg.ppgOn ? 'p50' : 'p21', true); await sleep(65);
       await sendCmd('s', true); await sleep(50);
+      if (!isInitial) {
+        // 运行中切换 PPG：不清空眨眼/咬牙/点头计数与 α 基线，只重置包序号锚点并统一清空四通道未满 hop 的残余队列，保证重启流后零相位差
+        resetBleSeq();
+        for (let c = 0; c < 4; c++) eegFilter.queued[c].length = 0;
+        bandAn.syncQueues();
+      }
       await sendCmd('d', true);
     } catch (e) { logMuse('预设异常：' + e.message); }
-    finally { gattBusy = false; }
+    finally {
+      gattBusy = false;
+      if (presetPending && isMuse && controlChar) { presetPending = false; applyPreset(false); }
+    }
   }
   async function connectMuse() {
     if (!navigator.bluetooth) { toast('请用安卓 Chrome 或 Edge 打开 https 网址'); return; }
@@ -2808,17 +2920,21 @@
     setMuseBtns('connecting');
     try {
       logMuse('搜索 Muse 2...');
-      museDevice = await navigator.bluetooth.requestDevice({ filters: [{ services: [MUSE_SERVICE] }] });
+      museDevice = await navigator.bluetooth.requestDevice({
+        filters: [{ services: [MUSE_SERVICE] }, { namePrefix: 'Muse' }],
+        optionalServices: [MUSE_SERVICE]
+      });
       museDevice.addEventListener('gattserverdisconnected', onMuseDisconnected, { once: true });
       museServer = await withTimeout(museDevice.gatt.connect(), 10000, 'GATT连接');
       museService = await withTimeout(museServer.getPrimaryService(MUSE_SERVICE), 10000, 'Muse服务');
       controlChar = await museService.getCharacteristic(CONTROL_UUID);
-      // 订阅排空控制特征的 JSON 应答流，防止头环固件应答缓冲堆满导致后续预设或保活指令失效
+      ctrlBuf = '';
+      // 订阅排空并解析控制特征的 JSON 应答流（实时读取 's' 返回的 bp 电量，并防止固件应答缓冲堆满阻塞指令）
       try {
-        controlChar.addEventListener('characteristicvaluechanged', () => {});
+        controlChar.addEventListener('characteristicvaluechanged', e => onControlBle(e.target.value));
         await controlChar.startNotifications(); await sleep(35);
       } catch {}
-      ppgSubs = false; gattBusy = false; resetAllDsp();
+      ppgSubMask = [false, false, false]; gattBusy = false; presetPending = false; resetAllDsp();
       for (let i=0;i<4;i++) {
         const c = await museService.getCharacteristic(EEG_UUIDS[i]);
         c.addEventListener('characteristicvaluechanged', e => onEegBle(i, e.target.value));
@@ -2827,12 +2943,19 @@
       for (const [u, fn] of [[ACCEL_UUID, onAccelBle], [GYRO_UUID, onGyroBle], [TELEM_UUID, onTelemBle]]) {
         try { const c = await museService.getCharacteristic(u); c.addEventListener('characteristicvaluechanged', e => fn(e.target.value)); await c.startNotifications(); await sleep(40); } catch {}
       }
-      isMuse = true; await applyPreset(); startKeepAlive();
+      isMuse = true; await applyPreset(true); startKeepAlive();
       setMuseBtns('connected');
       $('musePill').textContent = 'CONNECTED · ' + (museDevice.name || 'Muse 2'); $('musePill').className = 'pill good';
-      logMuse('已连接 Muse 2 (Classic 协议 + 四通道锁相同步 + 后台免节流保活)，希的EEG观测台 V11 运行中');
+      logMuse('已连接 Muse 2 (Classic 协议 + 四通道共享硬件时钟同步 + 后台免节流保活)，希的EEG观测台 V11.1 运行中');
       toast('Muse 2 已连接'); startRenderLoop();
-    } catch (err) { logMuse('连接失败：' + (err.message || err)); setMuseBtns('idle'); }
+    } catch (err) {
+      logMuse('连接失败：' + (err.message || err));
+      // V11.1：连接中途失败时断开半开 GATT 并清空状态，避免残留 controlChar 让后续断连/重连逻辑错乱、头环不重新广播
+      stopKeepAlive();
+      isMuse = false; controlChar = null; museService = null; gattBusy = false; presetPending = false;
+      try { if (museDevice && museDevice.gatt && museDevice.gatt.connected) museDevice.gatt.disconnect(); } catch {}
+      setMuseBtns('idle');
+    }
   }
   function flushBeforeDisconnect() {
     if (isDemo) return;
@@ -2847,12 +2970,26 @@
     try { if (museDevice && museDevice.gatt.connected) museDevice.gatt.disconnect(); } catch {}
     onMuseDisconnected();
   }
+  // V11.1：断连/退出演示时清掉冻结在屏幕上的绿灯与“专注在线”结论，避免误以为仍在正常采集
+  function resetSignalUi(title, sub, cardCls = '') {
+    for (let i = 0; i < 4; i++) {
+      $('sd' + i).className = 's-dot'; $('st' + i).textContent = '--'; $('st' + i).style.color = '#64748b';
+    }
+    $('inclTxt').textContent = '参与 0/4';
+    $('humanCard').className = 'human-card ' + cardCls;
+    $('verdictTitle').textContent = title;
+    $('verdictSub').textContent = sub;
+  }
   function onMuseDisconnected() {
     if (!isMuse && !controlChar) return;
     stopKeepAlive(); flushBeforeDisconnect();
-    abortCalibSequence(); isMuse = false; gattBusy = false; controlChar = null; museService = null; ppgSubs = false;
+    abortCalibSequence(); isMuse = false; gattBusy = false; presetPending = false; controlChar = null; museService = null; ppgSubMask = [false, false, false];
     $('musePill').textContent = 'DISCONNECTED'; $('musePill').className = 'pill';
     setMuseBtns('idle'); if (!isDemo) stopRenderLoop();
+    if (!isDemo) {
+      resetSignalUi('蓝牙连接已断开 · 请重连 Muse 2', '当前画面已停止更新，显示的数值不再代表实时状态；重连后自动恢复采集（断开期间已按离场时长自动降温）。', 'st-warn');
+      $('batTxt').textContent = '--%'; $('batFill').style.width = '0%';
+    }
   }
   function setMuseBtns(st) {
     [$('quickMuseBtn'), $('museBtn2')].forEach(b => {
@@ -2900,7 +3037,7 @@
         ingestEeg(ch, arr);
       }
       sIdx += n;
-      for (let i=0;i<3;i++) { lastAcc=[Math.sin(tSec*0.3)*0.08,0.03,0.99]; lastGyr=[Math.cos(tSec*0.4)*1.4,0.4,0.2]; headPose.update(lastAcc, lastGyr); }
+      for (let i=0;i<3;i++) { lastAcc=[-Math.sin(tSec*0.3)*0.08,0.03,0.99]; lastGyr=[0.3,Math.cos(tSec*0.3)*1.4,0.2]; headPose.update(lastAcc, lastGyr); }
       const hrHz = stage === 1 ? 1.02 : (stage === 0 ? 1.24 : 1.08);
       for (let i=0;i<4;i++) {
         const tp = (pIdx++) / PPG_SAMPLE_RATE, ph = (tp * (hrHz + 0.06*Math.sin(2*Math.PI*0.23*tp))) % 1;
@@ -2928,7 +3065,11 @@
     $('heatVal').textContent = Math.round(heatState.heat) + '%'; $('heatFill').style.width = Math.round(heatState.heat) + '%';
     [$('quickDemoBtn'), $('demoBtn2')].forEach(b => { b.textContent = b.id==='quickDemoBtn'?'演示':'演示模式'; b.className=''; });
     $('musePill').textContent = 'DISCONNECTED'; $('musePill').className = 'pill';
-    stopRenderLoop(); renderSessionsTab(); drawMainCanvas(); drawPpgCanvas();
+    $('saveModal').classList.remove('open');
+    stopRenderLoop(); resetAllDsp();
+    resetSignalUi('已退出演示 · 等待连接 Muse 2', '演示数据已清空，不会写入真实记录；连接头环后开始实时采集。');
+    $('batTxt').textContent = '--%'; $('batFill').style.width = '0%';
+    renderSessionsTab(); drawMainCanvas(); drawPpgCanvas();
   }
 
   /* ==================== 15. 场次保存、曲线回看、跨天档案与导出 ==================== */
@@ -2943,7 +3084,7 @@
     const avg = k => { const v = meanKey(pts, k); return v !== null ? Math.round(v) : null; };
     const drift = k => { const a = meanKey(h1, k), b = meanKey(h2, k); return (a!==null && b!==null && pts.length>=6) ? Math.round(b - a) : null; };
     return {
-      id: 'xi_v11_' + Date.now(), startIso: new Date(studySess.startTs).toISOString(), endIso: new Date().toISOString(),
+      id: 'xi_v11_1_' + Date.now(), startIso: new Date(studySess.startTs).toISOString(), endIso: new Date().toISOString(),
       durationMin: Number(((Date.now() - studySess.startTs) / 60000).toFixed(1)),
       avgIncludedCh: pts.length ? Number((studySess.goodChSum / pts.length).toFixed(2)) : 0,
       avgSnrDb: meanKey(pts, 'snr') !== null ? Number(meanKey(pts, 'snr').toFixed(1)) : null,
@@ -2992,7 +3133,7 @@
         const extra = s.capAvg != null ? ` · 电量均${s.capAvg}% · 过热${s.heatStart??0}%→${s.heatEnd??0}%` : (s.hpStart != null ? ` · 旧续航 ${s.hpStart}%→${s.hpEnd}%` : '');
         return `<div class="sess-item ${selectedReplayId===s.id?'sel':''}" data-sid="${s.id}"><div>
           <b>${dt}</b> (${s.durationMin}分) · 专注 <b>${m.focus??'--'}</b> · 负荷 ${m.load??'--'} · 困倦 ${m.drowsy??'--'}${extra}
-          <div class="muted">评分 ${s.rating?s.rating+'/5':'未评'} · SNR ${s.avgSnrDb??'--'}dB${m.hr?` · HR ${m.hr}`:''}${s.note?' · '+s.note:''}</div>
+          <div class="muted">评分 ${s.rating?s.rating+'/5':'未评'} · SNR ${s.avgSnrDb??'--'}dB${m.hr?` · HR ${m.hr}`:''}${s.note?' · '+escHtml(s.note):''}</div>
         </div><div class="row-gap">
           ${hasC ? `<button data-rep="${s.id}" class="on" style="font-size:11px;padding:3px 8px;">看曲线</button>` : ''}
           <button data-del="${s.id}" style="font-size:11px;padding:3px 8px;">删除</button>
@@ -3022,7 +3163,7 @@
   function buildAiMarkdown() {
     const list = sessions.slice(0, 15).reverse(), days = Object.values(daysMap).sort((a,b)=>a.date.localeCompare(b.date)).slice(-14);
     const lines = [
-      '# 希的EEG观测台 (V11) 跨天状态与学习复盘报告', '',
+      '# 希的EEG观测台 (V11.1) 跨天状态与学习复盘报告', '',
       '## 标尺与指标说明',
       '- 底层移植自开源 NeuroSkill (`skill-eeg`)：DC 预置因果 IIR 级联（高通+双陷波+4阶低通，零块边界混叠）+ Hann 加窗滤前 SNR + Muse 2 带内 QualityMonitor 剔除坏通道 + 512/64 4Hz Hann PSD + 真·8–13Hz 跨通道谱相干 + 防重搏波防锁死 PPG + IMU 头姿。',
       '- 顶层双表：实时脑力电量（纯生理稳态测算，无倒计时/无重置）+ 连续用脑过热值（未压扁原始比值增幅判定，静坐不升温、高基线不趴死，放松/脱环自动散热）。',
@@ -3085,7 +3226,7 @@
   $('auxLineBtn').addEventListener('click', () => { cfg.auxLines = !cfg.auxLines; saveCfg(); syncCfgUi(); drawMainCanvas(); });
   $('smoothBtn').addEventListener('click', () => { cfg.smooth = !cfg.smooth; saveCfg(); syncCfgUi(); });
   $('pngBtn').addEventListener('click', () => {
-    const a = document.createElement('a'); a.download = `xi-eeg-v11-${Date.now()}.png`;
+    const a = document.createElement('a'); a.download = `xi-eeg-v11.1-${Date.now()}.png`;
     a.href = $('mainCanvas').toDataURL('image/png'); a.click();
   });
 
@@ -3139,10 +3280,10 @@
   $('notchBtn').addEventListener('click', () => {
     cfg.notchHz = cfg.notchHz==='dual' ? 50 : (cfg.notchHz===50 ? 60 : (cfg.notchHz===60 ? null : 'dual'));
     cfg.notchManual = true;
-    eegFilter.config.notchHz = cfg.notchHz; eegFilter.reset(); saveCfg(); syncCfgUi();
+    eegFilter.config.notchHz = cfg.notchHz; eegFilter.reconfigure(); saveCfg(); syncCfgUi();
   });
-  $('hpBtn').addEventListener('click', () => { cfg.hpHz = cfg.hpHz===0.5?1.0:(cfg.hpHz===1.0?null:0.5); eegFilter.config.highPassHz=cfg.hpHz; eegFilter.reset(); saveCfg(); syncCfgUi(); });
-  $('lpBtn').addEventListener('click', () => { cfg.lpHz = cfg.lpHz===50?45:(cfg.lpHz===45?null:50); eegFilter.config.lowPassHz=cfg.lpHz; eegFilter.reset(); saveCfg(); syncCfgUi(); });
+  $('hpBtn').addEventListener('click', () => { cfg.hpHz = cfg.hpHz===0.5?1.0:(cfg.hpHz===1.0?null:0.5); eegFilter.config.highPassHz=cfg.hpHz; eegFilter.reconfigure(); saveCfg(); syncCfgUi(); });
+  $('lpBtn').addEventListener('click', () => { cfg.lpHz = cfg.lpHz===50?45:(cfg.lpHz===45?null:50); eegFilter.config.lowPassHz=cfg.lpHz; eegFilter.reconfigure(); saveCfg(); syncCfgUi(); });
   $('ppgBtn').addEventListener('click', async () => { cfg.ppgOn = !cfg.ppgOn; saveCfg(); syncCfgUi(); if (!cfg.ppgOn) ppgEng.reset(); if (isMuse) await applyPreset(); });
   $('wakeBtn').addEventListener('click', async () => {
     if (!('wakeLock' in navigator)) { toast('当前浏览器不支持防息屏'); return; }
@@ -3171,8 +3312,8 @@
   });
   $('dlJsonBtn').addEventListener('click', () => {
     if (!isDemo) { settleOffHeadCooling(true); }
-    const a = document.createElement('a'); a.download = `xi-eeg-v11-${getLogicalDate()}.json`;
-    a.href = URL.createObjectURL(new Blob([JSON.stringify({ version:'v11', exportedAt:new Date().toISOString(), cfg, personalCalib, heatState, daysMap, sessions }, null, 2)], { type:'application/json' }));
+    const a = document.createElement('a'); a.download = `xi-eeg-v11.1-${getLogicalDate()}.json`;
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ version:'v11.1', exportedAt:new Date().toISOString(), cfg, personalCalib, heatState, daysMap, sessions }, null, 2)], { type:'application/json' }));
     a.click(); toast('已下载 JSON 备份');
   });
   $('restoreBtn').addEventListener('click', () => $('restoreFile').click());
