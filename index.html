@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  希的EEG观测台 V13（极简三线趋势主图 · 剥离快波虚高的生理余量绿线 · 砍除虚假离线过热线 · 底层读数默认折叠不干扰 · 全自动佩戴归档 + 四级日历 + 5层AI金字塔精准挖除导出）
+  希的EEG观测台 V13.1（极简三线趋势主图 · 剥离快波虚高的生理余量绿线 · 砍除虚假离线过热线 · 底层读数默认折叠不干扰 · 全自动佩戴归档 + 四级日历 + 5层AI金字塔精准挖除导出）
   Core DSP & metrics ported & adapted for Muse 2 from NeuroSkill (https://github.com/NeuroSkill-com/skill)
   SPDX-License-Identifier: GPL-3.0-only
 -->
@@ -1640,7 +1640,7 @@
       const avgG=chInc.reduce((a,c)=>a+c.gamma,0)/nch;
       const bTot = avgD+avgT+avgA+avgB+avgG || 1;
 
-      const drowsiness = clamp(Math.min(80, (tar/3)*80) + Math.min(20, mRelA*100), 0, 100);
+      const drowsiness = clamp(Math.min(80, (tar/3)*80) + Math.min(20, mRelA*20), 0, 100);
       const engRaw = chInc.reduce((a,c)=>{ const d=c.rel_alpha+c.rel_theta; return a+(d>1e-3?c.rel_beta/d:0.5); },0)/nch;
       const engagement = 100 / (1 + Math.exp(-2*(engRaw - 0.8)));
       const focus = engagement;
@@ -6260,3 +6260,4 @@
 </script>
 </body>
 </html>
+
