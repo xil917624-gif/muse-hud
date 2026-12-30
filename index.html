@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  希的EEG观测台 V14（物理极限封顶版：升余弦零点眼电消隐 · 睁眼正交三线趋势主图 · 前额/颞叶50:50分区均衡与双区肌电剥离 · Welch去1/f抛物线APF · 连续心搏MAD抗伪差PPG · 蓝牙闪断后台自愈重连 · 48维无损归档 + 5层AI金字塔导出）
+  希的EEG观测台 V14.1（物理精校终版：舒适佩戴反方差加权 · Welch多窗预平滑去毛刺 · 绿线彻底正交解耦 · 颞偏慢波显疲防掩蔽 · 去状态化85s特质校准 · 升余弦眼电消隐 · 48维无损归档 + 5层AI金字塔导出）
   Core DSP & hardware pipeline engineered for Muse 2 (MU-03), originally adapted from NeuroSkill (https://github.com/NeuroSkill-com/skill)
   SPDX-License-Identifier: GPL-3.0-only
 -->
@@ -8,7 +8,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>希的EEG观测台 · V14</title>
+<title>希的EEG观测台 · V14.1</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='none' stroke='%2322c55e' stroke-width='4'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%2322c55e'/%3E%3C/svg%3E">
 <style>
   :root {
@@ -254,17 +254,17 @@
 <div id="toast" class="toast"></div>
 
 <div class="wrap">
-  <!-- 顶部硬件栏：品牌 V14 + 电量 + 4路电极信号灯 -->
+  <!-- 顶部硬件栏：品牌 V14.1 + 电量 + 4路电极信号灯 -->
   <div class="card" style="padding:10px 13px">
     <div class="row-between">
       <div class="row-gap">
         <span class="brand-ring"><i></i></span>
-        <strong style="font-size:16px">希的EEG观测台 <span style="font-size:11px;color:var(--blue);font-weight:700">V14</span></strong>
+        <strong style="font-size:16px">希的EEG观测台 <span style="font-size:11px;color:var(--blue);font-weight:700">V14.1</span></strong>
         <span id="musePill" class="pill">DISCONNECTED</span>
         <span id="calibBadge" class="pill">未校准</span>
       </div>
       <div class="row-gap">
-        <button id="openCalibBtn" class="sm" style="padding:5px 9px;font-size:11.5px" title="睁眼10秒/闭眼10秒×3轮 (85秒)">睁闭眼校准</button>
+        <button id="openCalibBtn" class="sm" style="padding:5px 9px;font-size:11.5px" title="睁眼10秒/闭眼10秒×3轮 (85秒·仅测个体APF与放松底噪)">睁闭眼校准</button>
         <button id="quickMuseBtn" class="primary" style="padding:5px 10px">连 Muse 2</button>
         <button id="quickDemoBtn" style="padding:5px 9px">演示</button>
       </div>
@@ -331,8 +331,8 @@
 
       <div class="canvas-box"><canvas id="mainCanvas"></canvas></div>
       <div id="canvasLegend" class="hover-readout" style="margin-top:7px">
-        <span id="dashHoverTxt" class="muted">蓝粗=皮层净投入(去眨眼&肌电) · 绿虚=生理余量(HRV/心率/头面无紧绷底盘) · 红细=慢波真睡意</span>
-        <span class="muted">蓝绿双高=真满血 · 蓝高绿沉=硬撑代偿 · 绿高蓝红低=未收心非真累 · 红压绿=真困</span>
+        <span id="dashHoverTxt" class="muted">蓝粗=皮层净投入(Welch平滑) · 绿虚=生理余量(HRV/心率/额颞松弛，与蓝红彻底解耦) · 红细=颞偏慢波真睡意</span>
+        <span class="muted">蓝绿高红低=真满血 · 蓝高绿沉=硬撑 · 绿高蓝红低=未进状态 · 红抬升/压绿=真累</span>
       </div>
     </div>
 
@@ -360,19 +360,19 @@
             </div>
             <div class="tri-num" style="color:#38bdf8"><span id="v-focus">--</span><small>/100</small></div>
             <div class="hbar"><div id="b-focus" class="hfill" style="background:#38bdf8"></div></div>
-            <div class="tri-f">(β₁ + 0.55·β₂净) / (α + θ) · 个人基线锚定</div>
+            <div class="tri-f">Welch (β₁ + 0.55·β₂净) / (α + θ) · 去毛刺趋势</div>
           </div>
           <div class="tri-card">
             <div class="tri-lbl"><i class="sec-dot" style="background:#10b981"></i>RESERVE · 生理余量底盘</div>
             <div class="tri-num" style="color:#10b981"><span id="v-reserve">--</span><small>/100</small></div>
             <div class="hbar"><div id="b-reserve" class="hfill" style="background:#10b981"></div></div>
-            <div class="tri-f">HR/RMSSD松弛 + 额颞无紧绷 + 慢底盘</div>
+            <div class="tri-f">HR/RMSSD/SI自主神经 + 额颞无紧绷 + 慢APF（零蓝红耦合）</div>
           </div>
           <div class="tri-card">
             <div class="tri-lbl"><i class="sec-dot" style="background:#ef4444"></i>DROWSY · 慢波真睡意</div>
             <div class="tri-num" style="color:#ef4444"><span id="v-drowsy">--</span><small>/100</small></div>
             <div class="hbar"><div id="b-drowsy" class="hfill" style="background:#ef4444"></div></div>
-            <div class="tri-f">(θ + 0.55·慢α) / (快α + 1.4·β₁净) · 防视觉误判</div>
+            <div class="tri-f">Welch (颞偏θ + 0.65·慢α) / (快α + 0.85·β₁净 + 0.15·β₂净)</div>
           </div>
         </div>
 
@@ -642,7 +642,7 @@
           <span class="pill">展开管理 ▾</span>
         </summary>
         <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">
-          <div class="muted">升级 V14 后所有本地历史数据（V8–V13）默认 100% 无损保留且计入基准。你可在此按版本或质量筛选旧数据，一键将它们「保留归档但移出个人历史基准」，或彻底清理碎片记录。</div>
+          <div class="muted">升级 V14.1 后所有本地历史数据（V8–V14.0）默认 100% 无损保留且计入基准。你可在此按版本或质量筛选旧数据，一键将它们「保留归档但移出个人历史基准」，或彻底清理碎片记录。</div>
           <div class="row-gap">
             <label class="chip-in">筛选范围
               <select id="govFilterSel">
@@ -683,22 +683,22 @@
         <button id="wakeBtn">防息屏: 关</button>
         <button id="demoBtn2">演示模式</button>
       </div>
-      <div id="museLog" class="log-box">希的EEG观测台 V14 已就绪：主屏聚焦极简正交三线趋势图（蓝=去眨眼&肌电皮层净投入 · 绿=自主神经&额颞无紧绷生理余量底盘 · 红=睁眼慢波真睡意），后台全自动每 15s 防丢落盘 48 维纯客观物理特征帧，支持蓝牙闪断静默自愈重连，100% 兼容全部本地历史档案。</div>
+      <div id="museLog" class="log-box">希的EEG观测台 V14.1 已就绪：主屏聚焦极简正交三线趋势图（蓝=Welch平滑皮层净投入 · 绿=自主神经&额颞无紧绷生理余量[与蓝红彻底解耦] · 红=颞偏慢波真睡意），采用舒适佩戴信噪比反方差加权与去状态化85s特质校准，后台全自动每 15s 防丢落盘 48 维物理特征帧，100% 兼容全部本地历史档案。</div>
     </div>
 
     <div class="card">
       <div class="row-between" style="margin-bottom:6px">
-        <span style="font-size:14px;font-weight:700">睁闭眼个人标尺（Eyes Open vs Eyes Closed）</span>
+        <span style="font-size:14px;font-weight:700">睁闭眼个体特质标尺（Eyes Open vs Eyes Closed · 去状态化防带偏）</span>
         <div class="row-gap">
           <button id="openCalibBtn2" class="primary">开始 85 秒校准</button>
           <button id="clearCalibBtn">清除校准</button>
         </div>
       </div>
-      <div id="calibInfoBox" class="log-box">尚未完成「睁眼10秒 / 闭眼10秒 × 3轮」校准（建议白天最清醒时做一次即可）。</div>
+      <div id="calibInfoBox" class="log-box">尚未完成「睁眼10秒 / 闭眼10秒 × 3轮」校准（V14.1 仅锁定个体真 α 峰频 APF、闭眼反应率与放松肌电底噪，不受当下累不累或憋状态影响；专注/睡意/HRV标尺由防越界先验与跨天自然佩戴自动锚定）。</div>
     </div>
 
     <div class="card">
-      <span style="font-size:14px;font-weight:700">QualityMonitor 四通道实时底层诊断（Muse 2 脑电带内精校版）</span>
+      <span style="font-size:14px;font-weight:700">QualityMonitor 四通道实时底层诊断（Muse 2 舒适佩戴反方差加权版）</span>
       <div id="qualDiagBox" class="log-box" style="margin-top:6px">连接头环后实时刷新原始 AC-RMS、带内净脑电 RMS、12-bit 贴轨削波数、0.5–45Hz 带内有效频率、高频肌电 RMS 与工频占比...</div>
     </div>
   </section>
@@ -714,15 +714,15 @@
 <div id="calibModal" class="modal-bg">
   <div class="modal" style="text-align:center">
     <div class="row-between">
-      <strong style="font-size:15px">希的EEG观测台 · 睁闭眼校准</strong>
+      <strong style="font-size:15px">希的EEG观测台 · 睁闭眼特质校准</strong>
       <button id="closeCalibBtn" style="padding:4px 9px;">关闭</button>
     </div>
     <div id="calibIntro">
       <div style="font-size:34px;margin:4px 0">🎯</div>
-      <strong style="font-size:16px">睁眼 / 闭眼个人标尺校准（85 秒）</strong>
+      <strong style="font-size:16px">睁眼 / 闭眼个体特质校准（85 秒）</strong>
       <p class="muted" style="margin:8px 0 12px;line-height:1.55">
         <b style="color:#7dd3fc">睁眼 10 秒</b> 与 <b style="color:#c084fc">闭眼 10 秒</b> 交替，中间各歇 5 秒，共 3 轮（共 85 秒）。<br>
-        建议在白天最清醒时做一次；高音睁眼、低音闭眼，闭眼时不用看屏幕。
+        仅锁定你的个体真 APF 峰频、闭眼反应率与放松肌电底噪（哪怕此刻疲惫或憋状态也不会带歪日常睡意/专注标尺）；高音睁眼、低音闭眼。
       </p>
       <button id="startCalibRunBtn" class="primary" style="width:100%;padding:10px">Start Calibration · 开始校准</button>
     </div>
@@ -849,13 +849,13 @@
   ];
   const QUALITY_WINDOW = 256, QUALITY_MIN_SAMPLES = 64;
   const QUALITY_NO_SIGNAL_RMS = 2.0, QUALITY_NO_SIGNAL_INBAND_RMS = 1.8;
-  const QUALITY_FAIR_RMS = 115.0, QUALITY_POOR_RMS = 400.0, QUALITY_POOR_INBAND_RMS = 320.0;
-  // Muse 2 Classic 12-bit ADC 物理满量程为 [-1000.0, +999.51] µV（原 1200µV 属 Muse S Athena 14-bit 常量，在 Muse 2 上永远为 0）
+  const QUALITY_FAIR_RMS = 120.0, QUALITY_POOR_RMS = 420.0, QUALITY_POOR_MAINS_RMS = 620.0, QUALITY_POOR_INBAND_RMS = 280.0;
+  // Muse 2 Classic 12-bit ADC 物理满量程为 [-1000.0, +999.51] µV（正弦削波有效值 707µV；未削波的高 50Hz 感应工频经陷波后带内脑波完好，放宽为 Fair 免死勒耳后）
   const QUALITY_RAIL_UV = 995.0, QUALITY_FAIR_CLIPS = 3, QUALITY_POOR_CLIPS = 8;
-  // 在 0.5–45Hz 真实脑电带内联合判定“高频平坦度 + 25–45Hz 绝对高频噪声 RMS”，彻底根治静止不动低幅脑电被误判 Poor 的悖论
-  const QUALITY_INBAND_POOR_HZ = 23.5, QUALITY_INBAND_POOR_HFRMS = 7.5;
-  const QUALITY_INBAND_FAIR_HZ = 21.5, QUALITY_INBAND_FAIR_HFRMS = 5.5;
-  const QUALITY_MAINS_FAIR_SHARE = 0.75, QUALITY_NOISE_WINDOWS = 4;
+  // V14.1 舒适佩戴精校：前额近 Fpz 真实差分脑波仅 5–8µV，将轻度干接触/微肌电(7.5–16.5µV)由红灯 Poor 放宽为黄灯 Fair 并配同区反方差加权，真接触不良(≥25µV)仍严判 Poor
+  const QUALITY_INBAND_POOR_HZ = 25.5, QUALITY_INBAND_POOR_HFRMS = 16.5, QUALITY_HARD_POOR_HFRMS = 25.0;
+  const QUALITY_INBAND_FAIR_HZ = 21.5, QUALITY_INBAND_FAIR_HFRMS = 5.8;
+  const QUALITY_MAINS_FAIR_SHARE = 0.72, QUALITY_NOISE_WINDOWS = 4;
   const BLINK_THRESHOLD_UV = 75.0, BLINK_REFRACTORY_S = 0.30, BLINK_RATE_WINDOW_S = 60.0;
   const HEAD_POSE_ALPHA = 0.96, HEAD_POSE_STILL_TAU_S = 1.0, HEAD_POSE_STILL_QUIET_DPS = 3.0, HEAD_POSE_STILL_ACTIVE_DPS = 50.0;
   const HEAD_POSE_NOD_THRESHOLD_DEG = 12.0, HEAD_POSE_SHAKE_THRESHOLD_DEG = 15.0;
@@ -1266,19 +1266,21 @@
         share = rv > 1e-9 ? clamp(1 - nv / rv, 0, 1) : 0;
       }
 
+      const mainsDomClean = share !== null && share >= 0.65 && clips < QUALITY_POOR_CLIPS && inRms >= 3.2 && inRms <= 190.0;
+      const effPoorRms = mainsDomClean ? QUALITY_POOR_MAINS_RMS : QUALITY_POOR_RMS;
       let rawQ;
       if (rms < QUALITY_NO_SIGNAL_RMS || inRms < QUALITY_NO_SIGNAL_INBAND_RMS) {
         rawQ = 'no_signal';
       } else if (
         clips >= QUALITY_POOR_CLIPS ||
-        rms > QUALITY_POOR_RMS ||
+        rms > effPoorRms ||
         inRms > QUALITY_POOR_INBAND_RMS ||
-        hfRms >= 22.0 ||
-        (share !== null && share >= 0.96 && rms > 130.0 && inRms < 4.0)
+        hfRms >= QUALITY_HARD_POOR_HFRMS ||
+        (share !== null && share >= 0.96 && rms > 130.0 && inRms < 3.2)
       ) {
         rawQ = 'poor';
       } else {
-        rawQ = (rms > QUALITY_FAIR_RMS || inRms > 95.0 || hfRms >= 14.0 || clips >= QUALITY_FAIR_CLIPS) ? 'fair' : 'good';
+        rawQ = (rms > QUALITY_FAIR_RMS || inRms > 95.0 || hfRms >= 9.5 || clips >= QUALITY_FAIR_CLIPS) ? 'fair' : 'good';
         if (hz !== null) {
           if (hz >= QUALITY_INBAND_POOR_HZ && hfRms >= QUALITY_INBAND_POOR_HFRMS) rawQ = 'poor';
           else if ((hz >= QUALITY_INBAND_FAIR_HZ && hfRms >= QUALITY_INBAND_FAIR_HFRMS) || (share !== null && share >= QUALITY_MAINS_FAIR_SHARE)) {
@@ -1291,7 +1293,7 @@
       const prevQ = this.lastQ[ch];
       const isRawBad = (rawQ === 'poor' || rawQ === 'no_signal');
       const wasPrevOk = (prevQ === 'good' || prevQ === 'fair');
-      const hardBad = clips >= QUALITY_POOR_CLIPS || rms > 460 || rms < 1.2 || inRms < 1.1;
+      const hardBad = clips >= QUALITY_POOR_CLIPS || rms > (mainsDomClean ? 650 : 480) || inRms > 310 || rms < 1.2 || inRms < 1.1;
       let q = rawQ;
       if (wasPrevOk && isRawBad && !hardBad) {
         this.badStreak[ch]++;
@@ -1392,10 +1394,15 @@
       this.win = [[],[],[],[]]; this.queued = [[],[],[],[]]; this.excluded = [false,false,false,false];
       this.cleanSamples = [0, 0, 0, 0]; this.onHead = [false, false, false, false];
       this.chHfRms = [0, 0, 0, 0];
+      this.chQ = ['no_signal', 'no_signal', 'no_signal', 'no_signal'];
+      this.chShare = [0, 0, 0, 0];
       this.rawSnr = [null, null, null, null];
-      this.anchors = { apf: 10.1, hfRms: 3.2, tmpHfRms: 3.6, cogEng: 0.52, drowsyRaw: 0.68 };
+      this.anchors = { apf: 10.1, hfRms: 3.2, tmpHfRms: 3.6, cogEng: 0.50, drowsyRaw: 0.72 };
       this.regScaleF = this._makeUnitScale();
       this.regScaleT = this._makeUnitScale();
+      this.drowsyScaleF = 1.0;
+      this.drowsyScaleT = 1.0;
+      this.welchBal = null;
       this.welchPsd.fill(0); this.welchCount = 0;
       this.snapCount = 0; this._heavyTick = 0; this._echtVal = 0; this.latest = null;
       this.clenchBase = 8; this.clenchCount = 0; this.clenchTimes = []; this.inClench = false; this.lastClenchTs = 0;
@@ -1403,6 +1410,7 @@
     resetOnReconnect() {
       this.win = [[],[],[],[]]; this.queued = [[],[],[],[]];
       this.cleanSamples = [0, 0, 0, 0]; this.inClench = false;
+      this.welchBal = null;
     }
     syncQueues() {
       const minLen = Math.min(this.queued[0].length, this.queued[1].length, this.queued[2].length, this.queued[3].length);
@@ -1416,7 +1424,11 @@
         this.excluded[i] = !!mask[i];
         if (this.excluded[i]) this.cleanSamples[i] = 0;
         this.onHead[i] = onHeadMask ? !!onHeadMask[i] : !this.excluded[i];
-        if (qList && qList[i]) this.chHfRms[i] = isFinite(qList[i].hfRms) ? qList[i].hfRms : 0;
+        if (qList && qList[i]) {
+          this.chHfRms[i] = isFinite(qList[i].hfRms) ? qList[i].hfRms : 0;
+          this.chQ[i] = qList[i].q || 'no_signal';
+          this.chShare[i] = (qList[i].share !== null && isFinite(qList[i].share)) ? qList[i].share : 0;
+        }
       }
       if (anchors) this.anchors = anchors;
     }
@@ -1447,7 +1459,7 @@
       const hasCleanPair = fullClean.filter(Boolean).length >= 2;
       const inc = hasCleanPair ? fullClean : (goodCount >= 1 ? goodMask : [true,true,true,true]);
 
-      // 1. 零相位 25+9 点双级滑动均值低通提取 <5Hz 眼电瞬态，结合 ±12 点保护带与 16 点(62.5ms) C¹ 升余弦软消隐窗
+      // 1. 零相位 25+9 点双级滑动均值低通提取 <5Hz 眼电瞬态，结合 ±14 点保护带与 16 点(62.5ms) C¹ 升余弦软消隐窗
       const hit = this._hit; hit.fill(0);
       if (goodCount >= 1) {
         const t0 = this._tmp0, t1 = this._tmp1, t2 = this._tmp2;
@@ -1545,23 +1557,31 @@
           tempGammaSum += ap[5] + ap[6]; tempGammaCnt++;
         }
 
-        // 双区（前额额肌 + 颞颌咬肌）25–45Hz 高频肌电超额方差定量剥离：彻底阻止静默咬牙/皱眉伪造高 β₂ 假专注
+        // 双区（前额额肌 + 颞颌咬肌）25–45Hz 高频肌电超额方差定量剥离：即使 Fair 通道保留在线，亦彻底阻止咬牙/皱眉宽带肌电伪造高 β₂ 假专注
         const isFrontal = (ch === 1 || ch === 2);
         const hf = this.chHfRms[ch] || 0;
         const hfAnc = isFrontal ? (anc.hfRms || 3.2) : (anc.tmpHfRms || 3.6);
         const emgEx = Math.max(0, hf * hf - (hfAnc * 1.12) * (hfAnc * 1.12));
         const rawB1 = ap[3], rawB2 = ap[4];
         const cleanB1 = Math.max(Math.min(rawB1, 1.2), rawB1 - 0.06 * emgEx);
-        const b2Floor = Math.min(rawB2, cleanB1 * 0.25);
-        const b2Sub = Math.max(b2Floor, rawB2 - 0.28 * emgEx);
-        const cleanB2 = emgEx > 0 ? Math.min(b2Sub, Math.max(b2Floor, cleanB1 * 0.85)) : rawB2;
+        const b2Floor = Math.min(rawB2, cleanB1 * 0.22);
+        const b2Sub = Math.max(b2Floor, rawB2 - 0.58 * emgEx);
+        const b2CapRatio = clamp(0.85 - emgEx / 220, 0.28, 0.85);
+        const cleanB2 = emgEx > 0 ? Math.min(b2Sub, Math.max(b2Floor, cleanB1 * b2CapRatio)) : rawB2;
 
         if (!inc[ch]) continue;
+
+        // V14.1 同脑区 Gauss-Markov 信噪比反方差精度权重：当同侧脑区一绿(Good)一黄(Fair)时，高噪 Fair 通道仅占微量兜底权重而绝不污染干净通道，单通道时自动归一无缝接管
+        const qFactor = this.chQ[ch] === 'fair' ? 0.45 : 1.0;
+        const effHf = Math.max(3.0, hf);
+        const mainsPen = 1.0 + 1.8 * Math.max(0, (this.chShare[ch] || 0) - 0.55);
+        const chW = clamp(qFactor / (effHf * effHf * mainsPen), 0.002, 0.20);
 
         const cleanBeta = cleanB1 + cleanB2;
         const tot50 = (ap[0] + ap[1] + ap[2] + cleanBeta + ap[5]) || 1;
         chInc.push({
           chIdx: ch,
+          w: chW,
           channel: CHANNEL_NAMES[ch],
           isFrontal,
           psdSc,
@@ -1614,12 +1634,16 @@
       const frCh = chInc.filter(c => c.isFrontal);
       const tpCh = chInc.filter(c => !c.isFrontal);
 
-      // 2. 前额(AF7/AF8) 与 颞后(TP9/TP10) 50:50 区域均衡 + 单区临时掉线平滑比例续接（消除 4/4 ↔ 3/4 ↔ 2/4 通道切换引起的基线跳变）
-      const avgOf = (arr, k) => arr.reduce((a, c) => a + c[k], 0) / arr.length;
+      // 2. 同区反方差加权 + 前额(AF7/AF8) 与 颞后(TP9/TP10) 50:50 区域均衡 + 单区临时掉线平滑比例续接
+      const wAvgOf = (arr, k) => {
+        let num = 0, den = 0;
+        for (let i = 0; i < arr.length; i++) { num += arr[i][k] * arr[i].w; den += arr[i].w; }
+        return den > 0 ? num / den : 0;
+      };
       const bal = {};
       if (frCh.length >= 1 && tpCh.length >= 1) {
         for (const k of REG_BAND_KEYS) {
-          const mf = avgOf(frCh, k), mt = avgOf(tpCh, k);
+          const mf = wAvgOf(frCh, k), mt = wAvgOf(tpCh, k);
           const bv = 0.5 * mf + 0.5 * mt;
           bal[k] = bv;
           if (!settling) {
@@ -1630,39 +1654,57 @@
           }
         }
       } else if (frCh.length >= 1) {
-        for (const k of REG_BAND_KEYS) bal[k] = avgOf(frCh, k) * this.regScaleF[k];
+        for (const k of REG_BAND_KEYS) bal[k] = wAvgOf(frCh, k) * this.regScaleF[k];
       } else if (tpCh.length >= 1) {
-        for (const k of REG_BAND_KEYS) bal[k] = avgOf(tpCh, k) * this.regScaleT[k];
+        for (const k of REG_BAND_KEYS) bal[k] = wAvgOf(tpCh, k) * this.regScaleT[k];
       } else {
         for (const k of REG_BAND_KEYS) bal[k] = 0;
       }
 
-      // 原始未缩放分区绝对功率（若该脑区无干净通道则诚实记 null，供后台 48 维落盘给外部 AI 分析空间分布）
-      const frTheta = frCh.length ? avgOf(frCh, 'theta') : null;
-      const frAlpha = frCh.length ? avgOf(frCh, 'alpha') : null;
-      const frBeta1 = frCh.length ? avgOf(frCh, 'cleanB1') : null;
-      const tpAlpha = tpCh.length ? avgOf(tpCh, 'alpha') : null;
-      const tpBeta1 = tpCh.length ? avgOf(tpCh, 'cleanB1') : null;
+      // 解剖学空间慢波分离：平静解高难题的工作记忆 θ 集中于前额(Fmθ)，而真正生理困倦/脑疲劳慢波广泛抬升颞后(TP9/TP10)
+      let drowsyTheta = bal.theta;
+      if (frCh.length >= 1 && tpCh.length >= 1) {
+        const mfTh = wAvgOf(frCh, 'theta'), mtTh = wAvgOf(tpCh, 'theta');
+        drowsyTheta = 0.35 * mfTh + 0.65 * mtTh;
+        if (!settling) {
+          this.drowsyScaleF += 0.02 * (clamp(drowsyTheta / Math.max(mfTh, 0.15), 0.45, 1.85) - this.drowsyScaleF);
+          this.drowsyScaleT += 0.02 * (clamp(drowsyTheta / Math.max(mtTh, 0.15), 0.45, 1.85) - this.drowsyScaleT);
+        }
+      } else if (frCh.length >= 1) {
+        drowsyTheta = wAvgOf(frCh, 'theta') * this.drowsyScaleF;
+      } else if (tpCh.length >= 1) {
+        drowsyTheta = wAvgOf(tpCh, 'theta') * this.drowsyScaleT;
+      }
 
-      // 双区 25–45Hz 高频肌电 RMS (µV)：只要电极真实在头且未贴轨/非工频悬空(onHead && hfRms<22µV)，即便因咬牙肌电偏高(>7.5µV)被移出脑电谱，仍须诚实输出真实肌电幅值供绿线扣减与归档
-      const frEmgIdx = [1, 2].filter(i => (!this.excluded[i] || (this.onHead[i] && this.chHfRms[i] < 22.0)) && this.chHfRms[i] > 0);
-      const tpEmgIdx = [0, 3].filter(i => (!this.excluded[i] || (this.onHead[i] && this.chHfRms[i] < 22.0)) && this.chHfRms[i] > 0);
+      // 原始未缩放分区绝对功率（若该脑区无干净通道则诚实记 null，供后台 48 维落盘给外部 AI 分析空间分布）
+      const frTheta = frCh.length ? wAvgOf(frCh, 'theta') : null;
+      const frAlpha = frCh.length ? wAvgOf(frCh, 'alpha') : null;
+      const frBeta1 = frCh.length ? wAvgOf(frCh, 'cleanB1') : null;
+      const tpAlpha = tpCh.length ? wAvgOf(tpCh, 'alpha') : null;
+      const tpBeta1 = tpCh.length ? wAvgOf(tpCh, 'cleanB1') : null;
+
+      // 双区 25–45Hz 高频肌电 RMS (µV)：只要电极真实在头且非接触裂噪(onHead && hfRms<25µV)，即便因强咬牙被移出脑电谱，仍诚实输出真实肌电幅值供绿线扣减与归档
+      const frEmgIdx = [1, 2].filter(i => (!this.excluded[i] || (this.onHead[i] && this.chHfRms[i] < QUALITY_HARD_POOR_HFRMS)) && this.chHfRms[i] > 0);
+      const tpEmgIdx = [0, 3].filter(i => (!this.excluded[i] || (this.onHead[i] && this.chHfRms[i] < QUALITY_HARD_POOR_HFRMS)) && this.chHfRms[i] > 0);
       const frHfRms = frEmgIdx.length ? frEmgIdx.reduce((a, i) => a + this.chHfRms[i], 0) / frEmgIdx.length : null;
       const tpHfRms = tpEmgIdx.length ? tpEmgIdx.reduce((a, i) => a + this.chHfRms[i], 0) / tpEmgIdx.length : null;
 
       // 3. Welch 线性功率谱平滑 + 避开 α 峰与 >35Hz 肌电/陷波沟的 [2..6.5]∪[14.5..35]Hz 无偏 1/f 拟合 + 去 1/f 抛物线亚采样真 APF
       const curPsd = this._curPsd;
       const maxSpecBin = Math.min(nOne - 1, Math.ceil(50 / binHz));
+      const frWSum = frCh.reduce((a, c) => a + c.w, 0), tpWSum = tpCh.reduce((a, c) => a + c.w, 0), allWSum = chInc.reduce((a, c) => a + c.w, 0);
       for (let k = 0; k <= maxSpecBin; k++) {
-        if (frCh.length && tpCh.length) {
+        if (frCh.length && tpCh.length && frWSum > 0 && tpWSum > 0) {
           let sf = 0, st = 0;
-          for (let i = 0; i < frCh.length; i++) sf += frCh[i].psdSc[k];
-          for (let i = 0; i < tpCh.length; i++) st += tpCh[i].psdSc[k];
-          curPsd[k] = 0.5 * (sf / frCh.length) + 0.5 * (st / tpCh.length);
-        } else {
+          for (let i = 0; i < frCh.length; i++) sf += frCh[i].psdSc[k] * frCh[i].w;
+          for (let i = 0; i < tpCh.length; i++) st += tpCh[i].psdSc[k] * tpCh[i].w;
+          curPsd[k] = 0.5 * (sf / frWSum) + 0.5 * (st / tpWSum);
+        } else if (allWSum > 0) {
           let s = 0;
-          for (let i = 0; i < chInc.length; i++) s += chInc[i].psdSc[k];
-          curPsd[k] = s / nch;
+          for (let i = 0; i < chInc.length; i++) s += chInc[i].psdSc[k] * chInc[i].w;
+          curPsd[k] = s / allWSum;
+        } else {
+          curPsd[k] = 0;
         }
       }
       if (!settling && chInc.length >= 2) {
@@ -1714,7 +1756,7 @@
         }
       }
 
-      // 4. 跨通道对称性、α 复数谱相干与正交原始频谱比
+      // 4. 跨通道对称性、α 复数谱相干与 V14.1 Welch 预平滑正交物理频谱比
       const af7 = chInc.find(c => c.channel === 'AF7'), af8 = chInc.find(c => c.channel === 'AF8');
       const faa = (af7 && af8) ? (Math.log(Math.max(af8.alpha, 1e-6)) - Math.log(Math.max(af7.alpha, 1e-6))) : 0;
 
@@ -1783,27 +1825,41 @@
         if (lAvg + rAvg > 1e-12) laterality_index = (rAvg - lAvg) / (rAvg + lAvg);
       }
 
-      // V14 正交物理原始比：
-      // 1) cogEngRaw: 低β₁全权重 + 去肌电高β₂降权 0.55，除以 (α + θ)
-      // 2) drowsyRaw: (θ + 0.55·慢α) / (快α + 1.4·净β₁) —— 把快α与净β₁共同置于分母，完美解耦“视觉专注压α”与“清醒发呆/闭眼高快α”，仅在真慢波困倦时抬升
-      const cogEngRaw = (bal.cleanB1 + 0.55 * bal.cleanB2) / Math.max(bal.alpha + bal.theta, 0.4);
-      const drowsyRaw = (bal.theta + 0.55 * bal.slowAlpha) / Math.max(bal.fastAlpha + 1.4 * bal.cleanB1, 0.4);
+      // V14.1 Welch 线性频带预平滑（τ≈1.65s，等效覆盖 ~5.3s 多重叠窗，消除单次 2s 窗 F 分布分母跌落毛刺与詹森不等式正偏，且 12s 内 99.4% 收敛零拖尾）
+      const wAlpha = isDemo ? 0.22 : (calibRun ? 0.24 : 0.14);
+      if (!settling && chInc.length >= 2) {
+        if (!this.welchBal) {
+          this.welchBal = { ...bal, drowsyTheta };
+        } else {
+          for (const k of REG_BAND_KEYS) this.welchBal[k] += wAlpha * (bal[k] - this.welchBal[k]);
+          this.welchBal.drowsyTheta += wAlpha * (drowsyTheta - this.welchBal.drowsyTheta);
+        }
+      }
+      const wb = this.welchBal || { ...bal, drowsyTheta };
 
-      const relRaw = bal.alpha / Math.max(cleanBetaBal + bal.theta, 0.4);
+      // V14.1 正交物理原始比：
+      // 1) cogEngRaw: Welch (β₁ + 0.55·净β₂) / (α + θ)
+      // 2) drowsyRaw: Welch (颞偏θ[0.35额+0.65颞] + 0.65·慢α) / (快α + 0.85·净β₁ + 0.15·净β₂) —— 兼顾平静解题前额 Fmθ 不误报困、以及真疲惫干闲事/强撑干活时颞后慢波诚实显影不掉底
+      const cogEngRaw = (wb.cleanB1 + 0.55 * wb.cleanB2) / Math.max(wb.alpha + wb.theta, 0.4);
+      const drowsyRaw = (wb.drowsyTheta + 0.65 * wb.slowAlpha) / Math.max(wb.fastAlpha + 0.85 * wb.cleanB1 + 0.15 * wb.cleanB2, 0.4);
+
+      const wbBeta = wb.cleanB1 + wb.cleanB2;
+      const relRaw = wb.alpha / Math.max(wbBeta + wb.theta, 0.4);
       const relaxation = clamp(100 / (1 + Math.exp(-2.2 * Math.log(Math.max(relRaw, 0.04) / 0.65))), 0, 100);
 
-      let clRaw = clamp(tar, 0.05, 6.0);
+      const wTar = wb.theta / Math.max(wb.alpha, 0.15);
+      let clRaw = clamp(wTar, 0.05, 6.0);
       if (frCh.length && tpCh.length) {
-        const frRelTh = avgOf(frCh, 'rel_theta');
-        const tpRelAl = avgOf(tpCh, 'rel_alpha');
-        clRaw = tpRelAl > 0.025 ? clamp(frRelTh / tpRelAl, 0.05, 6.0) : clamp(tar, 0.05, 6.0);
+        const frRelTh = wAvgOf(frCh, 'rel_theta');
+        const tpRelAl = wAvgOf(tpCh, 'rel_alpha');
+        clRaw = tpRelAl > 0.025 ? clamp(frRelTh / tpRelAl, 0.05, 6.0) : clamp(wTar, 0.05, 6.0);
       }
       const cognitive_load = clamp(100 / (1 + Math.exp(-2.0 * (clRaw - 1.0))), 0, 100);
 
-      const baseCog = Math.max(0.18, anc.cogEng || 0.52);
-      const baseDrw = Math.max(0.20, anc.drowsyRaw || 0.68);
-      const focus = clamp(100 / (1 + Math.exp(-2.5 * Math.log(Math.max(cogEngRaw, 0.03) / baseCog))), 0, 100);
-      const drowsiness = clamp(100 / (1 + Math.exp(-(-1.15 + 2.8 * Math.log(Math.max(drowsyRaw, 0.03) / baseDrw)))), 0, 100);
+      const baseCog = Math.max(0.18, anc.cogEng || 0.50);
+      const baseDrw = Math.max(0.20, anc.drowsyRaw || 0.72);
+      const focus = clamp(100 / (1 + Math.exp(-2.15 * Math.log(Math.max(cogEngRaw, 0.03) / baseCog))), 0, 100);
+      const drowsiness = clamp(100 / (1 + Math.exp(-(-1.10 + 2.45 * Math.log(Math.max(drowsyRaw, 0.03) / baseDrw)))), 0, 100);
 
       const now = Date.now();
       while (this.clenchTimes.length && now - this.clenchTimes[0] > 60000) this.clenchTimes.shift();
@@ -2294,7 +2350,7 @@
 
   function detectRecVer(rec) {
     const id = String(rec?.id || ''), av = String(rec?.appVer || '');
-    if (av.startsWith('v14') || id.startsWith('wear_v14_') || id.startsWith('xi_v14_')) return { ver: 'v14', lbl: 'V14', pre14: false, pre111: false, pre12: false };
+    if (av.startsWith('v14') || id.startsWith('wear_v14_') || id.startsWith('xi_v14_')) return { ver: 'v14', lbl: av === 'v14.1' ? 'V14.1' : 'V14', pre14: false, pre111: false, pre12: false };
     if (av.startsWith('v13') || id.startsWith('wear_v13_') || id.startsWith('xi_v13_')) return { ver: 'v13', lbl: 'V13', pre14: true, pre111: false, pre12: false };
     if (av.startsWith('v12') || id.startsWith('wear_v12_') || id.startsWith('xi_v12_')) return { ver: 'v12', lbl: 'V12', pre14: true, pre111: false, pre12: false };
     if (av === 'v11.1' || id.startsWith('xi_v11_1_')) return { ver: 'v11.1', lbl: 'V11.1 精校', pre14: true, pre111: false, pre12: true };
@@ -2319,11 +2375,11 @@
     return rawMode;
   }
 
-  // 严格按脑区分离提取前额(AF7/AF8)与颞颌(TP9/TP10) 25–45Hz 带内高频微肌电 RMS (µV)，在头真实咬牙/皱眉(7.5–22µV)即使被移出脑电谱也绝不丢弃为 null
+  // 严格按脑区分离提取前额(AF7/AF8)与颞颌(TP9/TP10) 25–45Hz 带内高频微肌电 RMS (µV)，在头真实咬牙/皱眉(<25µV)绝不丢弃为 null，真接触裂噪(≥25µV)不误算肌电
   function isValidOnHeadEmgCh(x) {
-    if (!x || !isFinite(x.hfRms) || x.hfRms <= 0 || x.hfRms >= 22.0) return false;
+    if (!x || !isFinite(x.hfRms) || x.hfRms <= 0 || x.hfRms >= QUALITY_HARD_POOR_HFRMS) return false;
     if (x.q === 'good' || x.q === 'fair') return true;
-    return x.q !== 'no_signal' && x.clips < QUALITY_POOR_CLIPS && x.rms < 280 && x.inRms < 180 && (x.share === null || x.share < 0.85);
+    return x.q !== 'no_signal' && x.clips < QUALITY_POOR_CLIPS && x.rms < 320 && x.inRms < 190 && (x.share === null || x.share < 0.85);
   }
   function extractFrontalHfRms(qList) {
     if (!Array.isArray(qList)) return null;
@@ -2663,7 +2719,7 @@
     d.hrSum = hrSum; d.hrN = hrN;
     d.alertSum = alertSum; d.alertN = alertN;
     d.bestAlert = bestAlert; d.bestTime = bestTime;
-    if (!d.appVer) d.appVer = 'v14';
+    if (!d.appVer) d.appVer = 'v14.1';
     if (!d.manualDayExcluded) d.includeInBaseline = incSegs.length > 0 || !!lb;
     if (dateKey === getLogicalDate() && !isDemo) todayProf = d;
     saveDaysMap();
@@ -2689,7 +2745,7 @@
   }
   function saveHeatState() {}
 
-  // V14 全自动佩戴录制与 15s 增量防丢自愈器（完整落盘 48 维纯客观物理特征帧，时间戳取 30s 桶中心点消除滞后）
+  // V14.1 全自动佩戴录制与 15s 增量防丢自愈器（完整落盘 48 维纯客观物理特征帧，时间戳取 30s 桶中心点消除滞后）
   class AutoWearRecorder {
     constructor() { this.resetRuntime(); }
     resetRuntime() {
@@ -2746,7 +2802,7 @@
       }
       this.seg = {
         id: 'wear_v14_' + now,
-        appVer: 'v14.0',
+        appVer: 'v14.1',
         date: today,
         startTs: now,
         endTs: now,
@@ -3093,19 +3149,20 @@
     curveEma = null;
   }
 
-  // V14 非漂移个人生理标尺：
-  // 1) 与顶部「近3天/近1周」对比文字下拉框彻底解耦（防止连续熬夜冲刺 3 天把疲惫值洗白成新满分尺子）；
-  // 2) 全库聚合所有计入基准的清醒片段，提取休息态分位数（P35 投入/睡意/心率/压力、P65 满血 RMSSD、P30 松弛额肌/颞肌、P55 APF）；
-  // 3) 若已完成 85s 睁闭眼校准，校准锚点永久保有 60%–90% 权重（第 2 天新数据绝不会冲掉清醒校准值），并做 O(1) 缓存。
+  // V14.1 去状态化非漂移个人生理标尺：
+  // 1) 与顶部「近3天/近1周」对比文字下拉框彻底解耦（防止短期熬夜冲刺把疲惫值洗白成新满分尺子）；
+  // 2) 严格分离「解剖特质/底噪（85s 校准强锁定：真 APF 与放松态额/颞肌底噪下限）」与「状态敏感量（专注 cogEng、睡意 drowsyRaw、HR、RMSSD、SI）」；
+  // 3) 状态敏感量不再被单次 85s 快照锁死 90% 权重（彻底根治傍晚疲惫校准把高慢波当清醒零点、或 85s 刻意端坐深呼吸憋出虚高 HRV/专注把日常尺子顶歪），首日施以防越界健康清醒先验，随佩戴自动移交跨天自然分位数，并给睡意锚点加防慢性熬夜漂移上限(≤0.90)。
   const DEMO_ANCHORS = Object.freeze({
-    cogEng: 0.52, drowsyRaw: 0.68, apf: 10.1, hr: 68, rmssd: 46, si: 115,
-    hfRms: 3.0, tmpHfRms: 3.4, focus: 50, drowsy: 24, load: 50
+    cogEng: 0.50, drowsyRaw: 0.72, apf: 10.1, hr: 68, rmssd: 46, si: 115,
+    hfRms: 3.0, tmpHfRms: 3.4, focus: 50, drowsy: 25, load: 50
   });
   function getPersonalPhysioAnchors() {
     if (isDemo) return DEMO_ANCHORS;
     if (_personalAnchorsCache) return _personalAnchorsCache;
 
     const cogArr = [], drwArr = [], apfArr = [], hrArr = [], rmArr = [], siArr = [], hfArr = [], thfArr = [];
+    const dayFrameMap = new Map();
     let cleanFrameCnt = 0;
     for (const seg of wearSegments) {
       if (!seg || seg.includeInBaseline === false) continue;
@@ -3113,6 +3170,7 @@
       const frames = Array.isArray(seg.frames30s) ? seg.frames30s : [];
       if (!frames.length) continue;
       const cm = Array.isArray(seg.fCols) && seg.fCols.length ? Object.fromEntries(seg.fCols.map((k, i) => [k, i])) : F30;
+      let segClean = 0;
       for (const fr of frames) {
         const ft = fr[cm.t];
         if (isTsMasked(ft, seg.maskedRanges)) continue;
@@ -3120,6 +3178,7 @@
         const gch = fr[cm.goodCh] ?? 2;
         if (md === 2 || gch < 1.8) continue;
         cleanFrameCnt++;
+        segClean++;
         const cg = cm.cogEngRaw !== undefined && fr[cm.cogEngRaw] != null ? fr[cm.cogEngRaw] : (cm.engRaw !== undefined && fr[cm.engRaw] != null ? fr[cm.engRaw] * 0.88 : null);
         if (cg !== null && isFinite(cg) && cg > 0.08 && cg < 3.5) cogArr.push(cg);
         const dr = cm.drowsyRaw !== undefined ? fr[cm.drowsyRaw] : null;
@@ -3137,52 +3196,89 @@
         const thfV = cm.tmpHfRms !== undefined ? fr[cm.tmpHfRms] : null;
         if (thfV !== null && isFinite(thfV) && thfV >= 0.5 && thfV <= 20) thfArr.push(thfV);
       }
+      if (segClean > 0 && seg.date) {
+        dayFrameMap.set(seg.date, (dayFrameMap.get(seg.date) || 0) + segClean);
+      }
     }
     if (apfArr.length < 10 || hrArr.length < 10 || rmArr.length < 10) {
       const allHistDays = getBaselineHistoryDays(todayProf.date, 'all');
       for (const d of allHistDays) {
+        if ((d.cleanMin || 0) >= 5 && d.date && !dayFrameMap.has(d.date)) {
+          dayFrameMap.set(d.date, Math.round(d.cleanMin * 2));
+        }
         if (apfArr.length < 10 && (d.apfN || 0) >= 10) apfArr.push(d.apfSum / d.apfN);
         if (rmArr.length < 10 && (d.rmssdN || 0) >= 8) rmArr.push(d.rmssdSum / d.rmssdN);
         if (hrArr.length < 10 && (d.hrN || 0) >= 8) hrArr.push(d.hrSum / d.hrN);
       }
     }
 
+    let validDays = 0;
+    for (const cnt of dayFrameMap.values()) {
+      if (cnt >= 10) validDays++; // 至少 5 分钟有效净佩戴才计入独立观测日，防止单次晚间紧绷学习洗白个人标尺
+    }
+    const dayCapW = validDays <= 0 ? 0.15 : (validDays === 1 ? 0.30 : (validDays === 2 ? 0.55 : (validDays === 3 ? 0.75 : 0.88)));
+
     const cal = personalCalib ? personalCalib.open : null;
-    const calW = clamp(0.90 - (cleanFrameCnt / 360) * 0.30, 0.60, 0.90);
-    const blend = (calVal, histArr, q, defVal, minN = 12) => {
+    const traitW = clamp(0.85 - (cleanFrameCnt / 480) * 0.25, 0.60, 0.85);
+    const blendTrait = (calVal, histArr, q, defVal, minN = 8, takeLow = false) => {
       const hasCal = calVal !== undefined && calVal !== null && isFinite(calVal);
-      const hasHist = histArr.length >= minN;
-      const hVal = hasHist ? quantile(histArr, q) : (histArr.length >= 3 && !hasCal ? median(histArr) : null);
-      if (hasCal && hVal !== null) return calVal * calW + hVal * (1 - calW);
+      const hVal = histArr.length >= minN ? quantile(histArr, q) : (histArr.length >= 3 && !hasCal ? median(histArr) : null);
+      if (hasCal && hVal !== null) {
+        const effCal = takeLow ? Math.min(calVal, hVal * 1.10) : calVal;
+        return effCal * traitW + hVal * (1 - traitW);
+      }
       if (hasCal) return calVal;
       if (hVal !== null) return hVal;
       return defVal;
     };
 
+    const stateCalW = clamp(0.35 * (1 - cleanFrameCnt / 120), 0.0, 0.35);
+    const blendState = (calRaw, calLo, calHi, histArr, q, defVal, minN, histLo, histHi) => {
+      const hasCal = calRaw !== undefined && calRaw !== null && isFinite(calRaw);
+      const safeCal = hasCal ? clamp(calRaw, calLo, calHi) : null;
+      const prior = safeCal !== null ? (safeCal * stateCalW + defVal * (1 - stateCalW)) : defVal;
+      if (histArr.length >= minN) {
+        const rawHW = clamp((histArr.length - minN + 12) / 360, 0.08, 0.88);
+        const hW = Math.min(dayCapW, rawHW);
+        const hVal = clamp(quantile(histArr, q), histLo, histHi);
+        return hVal * hW + prior * (1 - hW);
+      }
+      if (histArr.length >= 4) {
+        const hW = Math.min(dayCapW, 0.12);
+        const hVal = clamp(quantile(histArr, q), histLo, histHi);
+        return hVal * hW + prior * (1 - hW);
+      }
+      return prior;
+    };
+
     const calCog = cal ? (isFinite(cal.cogEngRaw) ? cal.cogEngRaw : (isFinite(cal.engRaw) ? cal.engRaw * 0.88 : null)) : null;
+    const calRmDiscounted = (cal && isFinite(cal.rmssd)) ? cal.rmssd * 0.88 : null;
+    const safeCalFrHf = (cal && isFinite(cal.hfRms)) ? Math.min(cal.hfRms, 4.8) : null;
+    const safeCalTpHf = (cal && isFinite(cal.tmpHfRms)) ? Math.min(cal.tmpHfRms, 5.4) : null;
+
     _personalAnchorsCache = {
-      cogEng:    clamp(blend(calCog, cogArr, 0.35, 0.52, 12), 0.22, 1.45),
-      drowsyRaw: clamp(blend(cal?.drowsyRaw, drwArr, 0.35, 0.68, 12), 0.25, 1.65),
-      apf:       clamp(blend(cal?.apf, apfArr, 0.55, 10.1, 8), 8.2, 12.2),
-      hr:        clamp(blend(cal?.hr, hrArr, 0.35, 70, 10), 46, 96),
-      rmssd:     clamp(blend(cal?.rmssd, rmArr, 0.65, 42, 10), 16, 115),
-      si:        clamp(blend(cal?.si, siArr, 0.35, 125, 10), 45, 240),
-      hfRms:     clamp(blend(cal?.hfRms, hfArr, 0.30, 3.2, 10), 1.2, 6.5),
-      tmpHfRms:  clamp(blend(cal?.tmpHfRms, thfArr, 0.30, 3.6, 10), 1.4, 7.5),
+      cogEng:    clamp(blendState(calCog, 0.34, 0.70, cogArr, 0.45, 0.50, 12, 0.32, 0.74), 0.26, 0.92),
+      drowsyRaw: clamp(blendState(cal?.drowsyRaw, 0.48, 0.80, drwArr, 0.30, 0.72, 12, 0.42, 0.84), 0.38, 0.90),
+      apf:       clamp(blendTrait(cal?.apf, apfArr, 0.55, 10.1, 8, false), 8.2, 12.2),
+      hr:        clamp(blendState(cal?.hr, 52, 80, hrArr, 0.35, 70, 10, 50, 78), 46, 86),
+      rmssd:     clamp(blendState(calRmDiscounted, 26, 56, rmArr, 0.65, 44, 10, 32, 72), 20, 115),
+      si:        clamp(blendState(cal?.si, 65, 165, siArr, 0.35, 120, 10, 55, 150), 45, 220),
+      hfRms:     clamp(blendTrait(safeCalFrHf, hfArr, 0.25, 3.2, 10, true), 1.2, 5.8),
+      tmpHfRms:  clamp(blendTrait(safeCalTpHf, thfArr, 0.25, 3.6, 10, true), 1.4, 6.8),
       focus:     50,
-      drowsy:    24,
-      load:      (cal && isFinite(cal.load)) ? cal.load : 50
+      drowsy:    25,
+      load:      50
     };
     return _personalAnchorsCache;
   }
 
-  // V14 诚实生理余量底盘（绿线 Reserve / Cap%）：
-  // 1) 零 β 快波加成、零 loadOver 误罚（平静攻克数学难题不再扣绿线！）；
-  // 2) 由 PPG 自主神经松弛度（HR/RMSSD/SI，短暂失锁按 τ=90s 平滑保持衰减，告别 12s 断崖跳变）+ 前额与颞颌双区微肌电无紧绷度 + 慢速 APF 与深度真睡意底盘共同锚定。
+  // V14.1 诚实生理余量底盘（绿线 Reserve / Cap%）：
+  // 1) 与蓝线(认知β)/红线(瞬时皮层慢波) 100% 彻底正交解耦：砍除旧版 fatigueDrag(slowDrowsy) 反向耦合项，根治“一重新干活绿线反而跟着蓝线往上升”的失真；
+  // 2) 零 β 快波加成、零 loadOver 做题误扣（平静攻克数学难题绝不扣绿线）；
+  // 3) 仅由 PPG 自主神经松弛度（HR/RMSSD/SI，打字微动短暂失锁 45s 内原值稳态保持、超 45s 按 τ=300s 极慢释放，彻底杜绝失锁向 84% 满血虚飘）+ 额颞双区微肌电无紧绷度 + 60s 慢速个体 APF 主频偏移共同锚定。
   function computeHonestPhysioReserve(full, ppgActive, dtSec, now) {
     const base = getPersonalPhysioAnchors();
     const apfAdj = slowApf !== null ? clamp((slowApf - base.apf) * 8.5, -9, 5) : 0;
-    const fatigueDrag = slowDrowsy !== null ? clamp(Math.max(0, slowDrowsy - 44) * 0.55, 0, 20) : 0;
 
     if (ppgActive && slowHr !== null && slowRmssd !== null) {
       const rmDrop = (base.rmssd - slowRmssd) / Math.max(12, base.rmssd);
@@ -3195,8 +3291,8 @@
       const siOver = slowSi !== null ? (slowSi - siThresh) : 0;
       const siCost = siOver > 0 ? clamp(siOver / 14, 0, 12) : 0;
       heldAutoCost = clamp(hrvCost + hrCost + siCost, -4, 36);
-    } else if (lastPpgLockTs > 0 && (now - lastPpgLockTs) > 8000) {
-      heldAutoCost *= Math.exp(-dtSec / 90);
+    } else if (lastPpgLockTs > 0 && (now - lastPpgLockTs) > 45000) {
+      heldAutoCost *= Math.exp(-dtSec / 300);
       if (Math.abs(heldAutoCost) < 0.05) heldAutoCost = 0;
     }
 
@@ -3206,7 +3302,7 @@
     const tpOver = slowTmpHfRms !== null ? Math.max(0, slowTmpHfRms - tpThresh) : 0;
     const muscCost = clamp(frOver * 2.3 + tpOver * 2.1 + (full.clenchRate || 0) * 1.5, 0, 24);
 
-    return clamp(Math.round(84 + apfAdj - fatigueDrag - heldAutoCost - muscCost), 12, 98);
+    return clamp(Math.round(84 + apfAdj - heldAutoCost - muscCost), 12, 98);
   }
 
   function ingestEeg(ch, raw) {
@@ -3221,7 +3317,7 @@
       const qList = qualMon.allInspect();
       bandAn.setExcluded(
         qList.map(x => x.q === 'poor' || x.q === 'no_signal'),
-        qList.map(x => x.q !== 'no_signal' && x.clips < QUALITY_POOR_CLIPS && x.rms < 380 && (x.share === null || x.share < 0.85)),
+        qList.map(x => x.q === 'good' || x.q === 'fair' || (x.q !== 'no_signal' && x.clips < QUALITY_POOR_CLIPS && x.rms < 420 && x.inRms < 190 && (x.share === null || x.share < 0.85))),
         qList,
         getPersonalPhysioAnchors()
       );
@@ -3248,10 +3344,10 @@
     const f = ema.focus, dr = ema.drowsy;
     // 红压绿 / 慢波真睡意抬头 → 红底警示
     if (dr >= 58 || (brainCap !== null && dr > brainCap + 2)) return 'bad';
-    // 蓝高绿沉大剪刀差（靠刺激与紧绷硬撑代偿）或生理余量见底 → 橙底提醒（已移除认知负荷误触发）
-    if (warmupDone && brainCap !== null && ((f >= 58 && (f - brainCap) >= 22) || brainCap < 48)) return 'warn';
+    // 蓝高绿沉剪刀差（靠刺激紧绷硬撑）、生理余量见底、或带困干活/刷闲事（红≥46且蓝≥46，任务刺激掩蔽下的疲劳显影）→ 橙底提醒
+    if (warmupDone && ((brainCap !== null && ((f >= 56 && (f - brainCap) >= 22) || brainCap < 48)) || (dr >= 46 && f >= 46))) return 'warn';
     // 蓝绿双高红低（真满血从容心流）→ 绿底
-    if (f >= 58 && (brainCap === null || brainCap >= 62) && dr < 42) return 'good';
+    if (f >= 58 && (brainCap === null || brainCap >= 62) && dr < 40) return 'good';
     return 'mid';
   }
 
@@ -3260,7 +3356,7 @@
       const mf = median(bucket5s.f), ml = median(bucket5s.l), md = median(bucket5s.d), mc = median(bucket5s.c);
       if (!curveEma) curveEma = { f: mf, l: ml, d: md, c: mc, h: 0 };
       else {
-        const a = 0.35;
+        const a = isDemo ? 0.35 : 0.24;
         curveEma.f += a * (mf - curveEma.f); curveEma.l += a * (ml - curveEma.l);
         curveEma.d += a * (md - curveEma.d); curveEma.c += a * (mc - curveEma.c);
         curveEma.h = 0;
@@ -3304,8 +3400,8 @@
 
     const base = getPersonalPhysioAnchors();
     const apfDrop = (slowApf !== null && !restMode) ? Math.max(0, base.apf - slowApf) : 0;
-    const instFocus = clamp(100 / (1 + Math.exp(-2.5 * Math.log(Math.max(snap.cogEngRaw, 0.03) / base.cogEng))), 0, 100);
-    const instDrowsy = clamp(100 / (1 + Math.exp(-(-1.15 + 2.8 * Math.log(Math.max(snap.drowsyRaw, 0.03) / base.drowsyRaw) + 0.80 * apfDrop))), 0, 100);
+    const instFocus = clamp(100 / (1 + Math.exp(-2.15 * Math.log(Math.max(snap.cogEngRaw, 0.03) / base.cogEng))), 0, 100);
+    const instDrowsy = clamp(100 / (1 + Math.exp(-(-1.10 + 2.45 * Math.log(Math.max(snap.drowsyRaw, 0.03) / base.drowsyRaw) + 0.85 * apfDrop))), 0, 100);
 
     const pose = headPose.metrics(), art = artDet.metrics(), ppg = (cfg.ppgOn && goodCh >= 2) ? ppgEng.metrics() : null;
     const lowBeta = 100 * (1 - c01(snap.mRelB * 2.5));
@@ -3344,7 +3440,7 @@
           engRaw: full.cogEngRaw, cogEngRaw: full.cogEngRaw, drowsyRaw: full.drowsyRaw, clRaw: full.clRaw
         };
       } else {
-        const a = cfg.smooth ? 0.22 : 1.0;
+        const a = cfg.smooth ? (isDemo ? 0.22 : 0.14) : 1.0;
         ema.focus     += a * (full.focus - ema.focus);
         ema.relax     += a * (full.relaxation - ema.relax);
         ema.engage    += a * (full.engagement - ema.engage);
@@ -3367,7 +3463,7 @@
       if (!snap.settling) cleanWarmupSec += dtSec;
     }
 
-    // 2. V14 正交生理余量底盘 & 今日清醒满血峰值追踪（联合投入、不困度与生理余量，防止硬撑透支刷出假峰值）
+    // 2. V14.1 正交生理余量底盘 & 今日清醒满血峰值追踪（联合投入、不困度与生理余量，防止硬撑透支刷出假峰值）
     const ppgActive = !!(ppg && isFinite(ppg.hr) && ppg.hr >= 38 && ppg.hr <= 195 && isFinite(ppg.rmssd) && ppg.rmssd >= 0.5);
     if (ppgActive) lastPpgLockTs = now;
 
@@ -3379,6 +3475,7 @@
       const tau = cleanWarmupSec < 12 ? 6 : 25;
       const sa = 1 - Math.exp(-dtSec / tau);
       const saSlow = 1 - Math.exp(-dtSec / (cleanWarmupSec < 12 ? 8 : 35));
+      const saApf  = 1 - Math.exp(-dtSec / (cleanWarmupSec < 12 ? 8 : 60));
 
       corticalWake = clamp(100 - ema.drowsy, 0, 100);
       if (slowDrowsy === null) {
@@ -3390,7 +3487,7 @@
         slowDrowsy += saSlow * (ema.drowsy - slowDrowsy);
         slowWake   += sa * (corticalWake - slowWake);
         slowLoad    = slowLoad === null ? ema.load : (slowLoad + sa * (ema.load - slowLoad));
-        if (curApf !== null) slowApf = slowApf === null ? curApf : (slowApf + saSlow * (curApf - slowApf));
+        if (curApf !== null) slowApf = slowApf === null ? curApf : (slowApf + saApf * (curApf - slowApf));
         if (curFrHf !== null) slowHfRms = slowHfRms === null ? curFrHf : (slowHfRms + sa * (curFrHf - slowHfRms));
         if (curTpHf !== null) slowTmpHfRms = slowTmpHfRms === null ? curTpHf : (slowTmpHfRms + sa * (curTpHf - slowTmpHfRms));
       }
@@ -4038,12 +4135,12 @@
     const berger = openAlpha > 1e-4 ? Number((closedAlpha / openAlpha).toFixed(2)) : 1.0;
     if (isDemo) { toast(`演示校准完成（闭眼 α 反应率 ${berger}×，未覆盖你的真实标尺）`); return; }
 
-    // 兼容睁眼 α 完全阻断型个体：优先融合睁/闭眼双态去 1/f 周期峰频，若睁眼无显著 α 峰则直接取闭眼高信噪比真 APF
+    // 兼容睁眼 α 完全阻断型个体：优先侧重高信噪比且不受刻意盯屏干扰的闭眼 Berger 段真 APF（闭眼65% + 睁眼35%）
     const openApfs = ob.map(x => x.apf).filter(v => v !== null && isFinite(v));
     const closedApfs = cbApf.filter(v => v !== null && isFinite(v));
     const calApf = (openApfs.length >= 3 && closedApfs.length >= 2)
-      ? (0.6 * median(openApfs) + 0.4 * median(closedApfs))
-      : (openApfs.length >= 2 ? median(openApfs) : (closedApfs.length >= 1 ? median(closedApfs) : 10.1));
+      ? (0.35 * median(openApfs) + 0.65 * median(closedApfs))
+      : (closedApfs.length >= 1 ? median(closedApfs) : (openApfs.length >= 2 ? median(openApfs) : 10.1));
 
     const obHr = ob.filter(x => x.ppg && isFinite(x.ppg.hr) && x.ppg.hr >= 38 && x.ppg.hr <= 190).map(x => x.ppg.hr);
     const obRm = ob.filter(x => x.ppg && isFinite(x.ppg.rmssd) && x.ppg.rmssd > 5).map(x => x.ppg.rmssd);
@@ -4083,30 +4180,26 @@
     }
     todayProf.bergerRatio = berger;
     saveCalib(personalCalib); saveDaysMap(); syncCalibUi();
-    toast(`睁闭眼校准完成！个人真 APF=${personalCalib.open.apf}Hz · 闭眼 α 反应 ${berger}×`);
+    toast(`特质校准完成！锁定真 APF=${personalCalib.open.apf}Hz · 闭眼 α 反应 ${berger}×`);
   }
   function syncCalibUi() {
+    const anc = getPersonalPhysioAnchors();
     if (personalCalib) {
       const o = personalCalib.open;
       const cogV = isFinite(o.cogEngRaw) ? o.cogEngRaw : o.engRaw;
       const rawParts = [];
-      if (isFinite(cogV)) rawParts.push(`净投入比=${cogV}`);
-      if (isFinite(o.drowsyRaw)) rawParts.push(`慢波比=${o.drowsyRaw}`);
-      const rawTxt = rawParts.length ? ` ｜ ${rawParts.join(' · ')}` : '';
-      const phyParts = [];
-      if (isFinite(o.hr)) phyParts.push(`HR ${o.hr}`);
-      if (isFinite(o.rmssd)) phyParts.push(`HRV ${o.rmssd}ms`);
-      if (isFinite(o.hfRms)) phyParts.push(`额肌 ${o.hfRms}µV`);
-      if (isFinite(o.tmpHfRms)) phyParts.push(`颞肌 ${o.tmpHfRms}µV`);
-      const phyTxt = phyParts.length ? `\n生理余量锚点：${phyParts.join(' ｜ ')}` : '';
+      if (isFinite(cogV)) rawParts.push(`快照投入比=${cogV}`);
+      if (isFinite(o.drowsyRaw)) rawParts.push(`快照慢波比=${o.drowsyRaw}`);
+      const rawTxt = rawParts.length ? `（${rawParts.join(' · ')}）` : '';
       $('calibBadge').textContent = `已校(α×${personalCalib.bergerRatio})`; $('calibBadge').className = 'pill good';
       $('calibInfoBox').textContent =
-        `上次校准：${personalCalib.dateStr}\n` +
-        `睁眼个人基线：投入锚点 ${o.focus} ｜ 松弛 ${o.relax} ｜ 负荷 ${o.load} ｜ 睡意基线 ${o.drowsy} ｜ 真 APF ${o.apf} Hz${rawTxt}${phyTxt}\n` +
-        `闭眼 Berger 效应：睁眼 α=${o.alpha} µV² → 闭眼 α=${personalCalib.closedAlpha} µV²（反应率 ${personalCalib.bergerRatio}×）`;
+        `上次特质校准：${personalCalib.dateStr} ｜ 锁定真 APF ${o.apf} Hz ｜ 闭眼 α 反应 ${o.alpha} → ${personalCalib.closedAlpha} µV² (${personalCalib.bergerRatio}×)${rawTxt}\n` +
+        `生效去状态标尺：投入锚=${anc.cogEng.toFixed(3)} ｜ 清醒慢波锚=${anc.drowsyRaw.toFixed(3)} ｜ HR=${Math.round(anc.hr)} · HRV=${anc.rmssd.toFixed(1)}ms ｜ 额肌底噪=${anc.hfRms.toFixed(2)}µV · 颞肌=${anc.tmpHfRms.toFixed(2)}µV（防疲惫/憋状态污染，随跨天佩戴自适应）`;
     } else {
       $('calibBadge').textContent = '未校准'; $('calibBadge').className = 'pill';
-      $('calibInfoBox').textContent = '尚未完成「睁眼10秒 / 闭眼10秒 × 3轮」校准（建议白天最清醒时做一次即可，永久保留 60%–90% 标尺权重防漂移）。';
+      $('calibInfoBox').textContent =
+        `尚未执行 85 秒特质校准（校准仅锁定真 APF、闭眼反应率与放松肌电底噪，不受累或憋状态影响）。\n` +
+        `当前生效自适应标尺：APF=${anc.apf.toFixed(2)}Hz ｜ 投入锚=${anc.cogEng.toFixed(3)} ｜ 清醒慢波锚=${anc.drowsyRaw.toFixed(3)} ｜ HR=${Math.round(anc.hr)} · HRV=${anc.rmssd.toFixed(1)}ms`;
     }
   }
 
@@ -4390,7 +4483,7 @@
       await establishMuseGattSession(false);
       setMuseBtns('connected');
       $('musePill').textContent = 'CONNECTED · ' + (museDevice.name || 'Muse 2'); $('musePill').className = 'pill good';
-      logMuse('已连接 Muse 2 (MU-03 Classic 协议 + 升余弦眼电消隐 + 额颞50:50均衡 + 闪断自愈)，希的EEG观测台 V14 运行中（正交三线 + 48维全自动归档）');
+      logMuse('已连接 Muse 2 (MU-03 Classic 协议 + 同区反方差加权 + Welch平滑 + 绿线彻底解耦)，希的EEG观测台 V14.1 运行中（正交三线 + 48维全自动归档）');
       toast('Muse 2 已连接（戴稳满 1 分钟自动归档，闪断自动续接）'); startRenderLoop();
     } catch (err) {
       logMuse('连接失败：' + (err.message || err));
@@ -4734,7 +4827,7 @@
     };
     return {
       id: 'xi_v14_' + endTs,
-      appVer: 'v14.0',
+      appVer: 'v14.1',
       date: dKey,
       startTs, endTs,
       wearSegId: wearSegId || null,
@@ -5310,7 +5403,7 @@
       const subSum = recomputeSegmentSummary(subSeg);
       const linkedSess = {
         id: existingSid,
-        appVer: 'v14.0',
+        appVer: 'v14.1',
         date: seg.date,
         startTs: stTs, endTs: edTs,
         wearSegId: seg.id,
@@ -5683,37 +5776,37 @@
 
     const anc = getPersonalPhysioAnchors();
     const lines = [
-      '# 希的EEG观测台 (V14) · 5层黄金金字塔生理与认知深度分析包',
+      '# 希的EEG观测台 (V14.1) · 5层黄金金字塔生理与认知深度分析包',
       `> 生成时间：${fmtLocalYmdHm(Date.now())} ｜ 选定分析时段：**${fmtLocalYmdHm(sTs)} ~ ${fmtLocalYmdHm(eTs)}**（凌晨 04:00 逻辑换日 · 48维底层客观归档）`,
       '',
-      '## [Layer 1] 硬件物理边界、V14 精校信号链与正交三线四态判读守则',
+      '## [Layer 1] 硬件物理边界、V14.1 精校信号链与正交三线判读守则',
       '- **采集硬件**：InteraXon Classic Muse 2 (`MU-03`) 头环（`Fpz` 参考，4 路干电极 `TP9/AF7/AF8/TP10` @ `256 Hz`，12-bit ADC 满量程 `[-1000, +999.51] µV`；前额三波长反射式 `64 Hz` 24-bit PPG 光电容积脉搏波；`52 Hz` 6轴 IMU 头姿）。',
-      '- **V14 纯物理抗伪迹信号链**：四通道 BLE 共享时钟包序号零相位对齐 → DC 预置因果级联 IIR（`0.5Hz` 高通 + `50Hz & 60Hz` 双频稳态陷波 + 4阶 `50Hz` 巴特沃斯低通）→ `0.5–45Hz` QualityMonitor（严格要求 `≥2/4` 路在头有效电极，并按解剖位置严格分离前额 `AF7/AF8` 微肌电 `hfRms` 与颞颌 `TP9/TP10` 微肌电 `tmpHfRms`）→ **零相位 `25+9` 双重盒式眼电眨眼/扫视检测 + `±12` 点保护带 + `16` 点 `C¹` 升余弦平滑消隐窗 `g[i]` + `g` 加权直流均值扣除**（当单窗眼电净率 `eogCleanPct < 45%` 时自动冻结谱更新，根绝 `Fpz` 参考眨眼大慢波污染全脑 `δ/θ`）→ `512` 点 Hann 窗 Welch PSD（`4 Hz` 步进）：将 β 拆分为**低频认知 `β₁ (13–20Hz)` 与高频警觉/肌电易感 `β₂ (20–30Hz)`** 并对双区超额肌电方差做能量守恒扣除（`clean_β₂ ≤ raw_β₂`）、执行**前额/颞叶 `50:50` 分区均衡加权与单区掉线连续性补偿**、基于 Welch 线性平均谱 `[2..6.5]∪[14.5..35] Hz` 做 **`1/f` 无标度背景去趋势抛物线插值真 `APF`**（无显著周期 α 峰 `<0.17 log10` 时诚实记为 `null`，绝不把 `1/f` 左端斜坡伪造为慢 α）→ **DC 比例自适应 PPG**（`≥8` 拍稳锁、相邻拍时间戳连续性校验 + `ΔIBI` 的 MAD 早搏漏拍剔除计算 `RMSSD/pNN50`、`≥35s` 窗长解锁 `LF/HF`）。',
-      '- **V14 正交三线物理定义与四态甄别守则（供外部 AI 严格遵守）**：',
-      '  1. **三线严格正交分工**：`Focus（皮层净投入·蓝粗线）` = 消隐眼电与双区超额肌电后的 `cogEngRaw = (β₁ + 0.35·clean_β₂) / (α + θ)` 相对个人长期非漂移标尺的 Sigmoid 0–100 映射；`Drowsy（慢波真睡意·红细线）` = `drowsyRaw = (θ + 0.45·slow_α[8–10Hz]) / (fast_α[10–13Hz] + β₁)` 联合真 `APF` 左移的慢波困倦指数；`Reserve / Cap%（诚实生理余量·绿虚线）` = **0% 快波加成、0% 认知负荷（`loadOver`）误扣**（平静攻克高难数学题导致前额 `θ/α` 升高绝不扣减绿线），仅由 `PPG 自主神经松弛度（HR / RMSSD / SI，短暂失锁按 τ=90s 平滑保持衰减） + 前额 hfRms 与颞颌 tmpHfRms 双区无紧绷度 + 慢速 APF 与深度真睡意底盘` 锚定。',
-      '  2. **四态精确区分**：① **真满血心流** = 蓝绿双高、红低（`Focus ≥ 58, Reserve ≥ 62, Drowsy < 42`）；② **靠刺激/紧绷硬撑** = 蓝高绿沉大剪刀差、红低（`Focus - Reserve ≥ 22` 或 `Reserve < 48`，伴随 `HR` 抬升、`RMSSD` 受抑或额/颞微肌电升高，属交感代偿透支）；③ **真的累/慢波脑雾** = 红线抬升直至反超绿线（`Drowsy ≥ 58` 或 `Drowsy > Reserve + 2`，伴随 `θ/slow_α` 抬头或 `APF` 左移）；④ **没进入状态/清醒走神发呆** = 绿高、蓝低、红依然低（仅快 `α` 升高使 `Focus` 回落，但无 `θ/slow_α` 慢波化，`Drowsy` 保持低位，绝不可误判为生理困倦）。',
+      '- **V14.1 纯物理抗伪迹信号链**：四通道 BLE 共享时钟包序号零相位对齐 → DC 预置因果级联 IIR（`0.5Hz` 高通 + `50Hz & 60Hz` 双频稳态陷波 + 4阶 `50Hz` 巴特沃斯低通）→ `0.5–45Hz` QualityMonitor（舒适佩戴精校：兼容未削波 `50/60Hz` 工频与前额近 `Fpz` 轻度干接触底噪为黄灯 `Fair`，严格要求 `≥2/4` 路在头有效电极，并对真接触裂噪 `≥25µV` 严判 `Poor`；按解剖位置分离前额 `AF7/AF8` 微肌电 `hfRms` 与颞颌 `TP9/TP10` 微肌电 `tmpHfRms`）→ **零相位 `25+9` 双重盒式眼电眨眼/扫视检测 + `±14` 点保护带 + `8` 点斜率防连眨门限 + `16` 点 `C¹` 升余弦消隐窗 `g[i]` + `g` 加权直流均值扣除**（单窗眼电净率 `eogCleanPct < 45%` 时自动冻结谱更新）→ `512` 点 Hann 窗 PSD + **同脑区 Gauss-Markov 信噪比反方差加权** + **前额/颞叶 `50:50` 分区均衡与单区掉线平滑续接** + **Welch 多窗线性频带预平滑（`τ≈1.7s`，消除单窗 `χ²` 比值毛刺与詹森不等式正偏）**：将 β 拆分为**低频认知 `β₁ (13–20Hz)` 与高频警觉/肌电易感 `β₂ (20–30Hz)`** 并对双区超额肌电方差做定量剥离、基于 Welch 平均谱 `[2..6.5]∪[14.5..35] Hz` 做 **`1/f` 去趋势抛物线插值真 `APF`**（无显著峰 `<0.17 log10` 诚实记 `null`）→ **DC 比例自适应 PPG**（`≥8` 拍稳锁、相邻拍连续性校验 + `ΔIBI` MAD 早搏剔除计算 `RMSSD/pNN50`、`≥35s` 解锁 `LF/HF`）。',
+      '- **V14.1 正交三线物理定义与全场景（发呆 / 干闲事 / 干重活）判读守则**：',
+      '  1. **三线 100% 严格正交分工**：`Focus（皮层净投入·蓝粗线）` = Welch 预平滑后的 `cogEngRaw = (β₁ + 0.55·clean_β₂) / (α + θ)` 相对去状态化个人标尺的映射；`Drowsy（颞偏慢波真睡意·红细线）` = Welch 预平滑后的 `drowsyRaw = (0.35·θ_额 + 0.65·θ_颞 + 0.65·slow_α) / (fast_α + 0.85·clean_β₁ + 0.15·clean_β₂)` 联合真 `APF` 左移的慢波困倦指数（解剖学侧重颞后慢波：平静解难题的前额工作记忆 `Fmθ` 不误抬红线，而真脑疲劳时无论发呆、刷闲事还是强撑干活均诚实显影）；`Reserve / Cap%（诚实生理余量·绿虚线）` = **与蓝线/红线 0% 耦合（已彻底移除旧版 `fatigueDrag` 反向耦合项，根治重新专注时绿线虚升）、0% 认知负荷误扣**，仅由 `PPG 自主神经松弛度（HR / RMSSD / SI，短暂失锁 45s 稳态保持防虚飘） + 前额 hfRms 与颞颌 tmpHfRms 双区无紧绷度 + 60s 慢速 APF 偏移` 锚定。',
+      '  2. **全场景状态精确区分**：① **真满血心流（干重活）** = 蓝绿双高、红低（`Focus ≥ 58, Reserve ≥ 62, Drowsy < 40`）；② **靠刺激/紧绷硬撑** = 蓝高绿沉大剪刀差（`Focus - Reserve ≥ 22` 或 `Reserve < 48`，伴随 `HR` 抬升、`RMSSD` 受抑或额/颞微肌电升高）；③ **带困硬顶 / 刷闲事掩蔽疲劳** = 蓝中或高（`Focus ≥ 46`），同时红线持续悬在中高位（`Drowsy ∈ [46, 57]`，说明底层颞后慢波已抬头，仅靠任务刺激暂时压制，一停下放空即反超绿线）；④ **真的累/慢波脑雾** = 红线反超绿线或冲高（`Drowsy ≥ 58` 或 `Drowsy > Reserve + 2`）；⑤ **油箱充足·单纯没进入状态（发呆/磨洋工）** = 绿高、蓝低、**红依然极低**（即使停下发呆也产快 `α` 而非 `θ` 慢波，`Drowsy < 36`）。',
       '  3. **肌电与姿态交叉核验**：若高频功率升高伴随 `咬牙率 clenchR ≥ 2.5/min`、`前额 hfRms > 6.5 µV` 或 `颞颌 tmpHfRms > 7.0 µV`，需区分认知激活与静默咬肌/额肌紧绷；若慢波升高伴随 `低头 Pitch < -24° (hdPct 高)`，需结合 `eogCleanPct`、`APF` 与 `HRV` 交叉核实。',
       ''
     ];
 
-    // Layer 2: 个人睁闭眼标尺、非漂移长期锚点与历史对比窗口
-    lines.push('## [Layer 2] 个人睁闭眼校准标尺、V14 非漂移长期生理锚点 & 历史对比窗口');
+    // Layer 2: 个人睁闭眼特质标尺、去状态化长期锚点与历史对比窗口
+    lines.push('## [Layer 2] 个人睁闭眼特质标尺、V14.1 去状态化非漂移锚点 & 历史对比窗口');
     if (personalCalib && personalCalib.open) {
       const o = personalCalib.open;
       const extraPhy = [
-        isFinite(o.cogEngRaw) ? `cogEngRaw=${o.cogEngRaw}` : (isFinite(o.engRaw) ? `engRaw=${o.engRaw}` : null),
-        isFinite(o.drowsyRaw) ? `drowsyRaw=${o.drowsyRaw}` : null,
-        isFinite(o.clRaw) ? `clRaw=${o.clRaw}` : null,
-        isFinite(o.hr) ? `HR=${o.hr}bpm` : null,
-        isFinite(o.rmssd) ? `RMSSD=${o.rmssd}ms` : null,
-        isFinite(o.hfRms) ? `额肌hfRms=${o.hfRms}µV` : null,
-        isFinite(o.tmpHfRms) ? `颞肌tmpHfRms=${o.tmpHfRms}µV` : null
+        isFinite(o.cogEngRaw) ? `快照cogEngRaw=${o.cogEngRaw}` : (isFinite(o.engRaw) ? `快照engRaw=${o.engRaw}` : null),
+        isFinite(o.drowsyRaw) ? `快照drowsyRaw=${o.drowsyRaw}` : null,
+        isFinite(o.clRaw) ? `快照clRaw=${o.clRaw}` : null,
+        isFinite(o.hr) ? `快照HR=${o.hr}bpm` : null,
+        isFinite(o.rmssd) ? `快照RMSSD=${o.rmssd}ms` : null,
+        isFinite(o.hfRms) ? `额肌底噪=${o.hfRms}µV` : null,
+        isFinite(o.tmpHfRms) ? `颞肌底噪=${o.tmpHfRms}µV` : null
       ].filter(Boolean).join(', ');
-      lines.push(`- **个人睁闭眼 85 秒实测标尺**（校准于 ${personalCalib.dateStr || '本地保存'}）：睁眼平静基线 Focus=${o.focus}, Relax=${o.relax}, Load=${o.load}, Drowsy=${o.drowsy}, Wake=${o.wake ?? 74}, 个体真 APF=${o.apf ?? '--'}Hz${extraPhy ? `, ${extraPhy}` : ''}；闭眼 Berger α 反应倍数 = **${personalCalib.bergerRatio ?? '--'}×**。`);
+      lines.push(`- **个人睁闭眼 85 秒特质标尺**（校准于 ${personalCalib.dateStr || '本地保存'}，仅强锁定真 APF 与放松肌电底噪，状态快照不锁死日常尺子）：个体真 APF=${o.apf ?? '--'}Hz，闭眼 Berger α 反应倍数 = **${personalCalib.bergerRatio ?? '--'}×**（${extraPhy}）。`);
     } else {
-      lines.push('- **个人睁闭眼标尺**：当前尚未执行 85 秒睁闭眼校准（实时三线自动由全库休息态分位数与生理常模联合锚定）。');
+      lines.push('- **个人睁闭眼特质标尺**：当前尚未执行 85 秒睁闭眼校准（实时三线自动由跨天自然佩戴分位数与健康生理先验联合锚定）。');
     }
-    lines.push(`- **V14 实时三线长期非漂移物理锚点**（与短期对比下拉框解耦，防连续熬夜把疲惫值洗白成新基线）：\`cogEng=${anc.cogEng.toFixed(3)}\`, \`drowsyRaw=${anc.drowsyRaw.toFixed(3)}\`, \`APF=${anc.apf.toFixed(2)}Hz\`, \`HR=${Math.round(anc.hr)}bpm\`, \`RMSSD=${anc.rmssd.toFixed(1)}ms\`, \`SI=${Math.round(anc.si)}\`, \`额肌hfRms=${anc.hfRms.toFixed(2)}µV\`, \`颞肌tmpHfRms=${anc.tmpHfRms.toFixed(2)}µV\`。`);
+    lines.push(`- **V14.1 实时三线去状态化非漂移物理锚点**（与短期对比下拉框解耦，防疲惫校准或连续熬夜把疲惫值洗白成新基线）：\`cogEng=${anc.cogEng.toFixed(3)}\`, \`drowsyRaw=${anc.drowsyRaw.toFixed(3)}\`, \`APF=${anc.apf.toFixed(2)}Hz\`, \`HR=${Math.round(anc.hr)}bpm\`, \`RMSSD=${anc.rmssd.toFixed(1)}ms\`, \`SI=${Math.round(anc.si)}\`, \`额肌hfRms=${anc.hfRms.toFixed(2)}µV\`, \`颞肌tmpHfRms=${anc.tmpHfRms.toFixed(2)}µV\`。`);
 
     if (histDays.length > 0) {
       const hAlert = median(histDays.map(d => d.alertSum / d.alertN));
@@ -5758,16 +5851,16 @@
       ds.keptCurves.forEach(p => { const k = zc[p.st] !== undefined ? p.st : 'mid'; zc[k]++; });
       const tot = ds.keptCurves.length;
       const pct = k => Math.round(zc[k] / tot * 100);
-      lines.push(`- **5 大生理状态驻留占比**：从容满血心流区 \`${pct('good')}%\` ｜ 平稳/未热身常规区 \`${pct('mid')}%\` ｜ 高投入低余量紧绷硬撑区 \`${pct('warn')}%\` ｜ 慢波真睡意预警区 \`${pct('bad')}%\` ｜ 闭眼休息区 \`${pct('rest')}%\`。`);
+      lines.push(`- **5 大生理状态驻留占比**：从容满血心流区 \`${pct('good')}%\` ｜ 平稳/未热身常规区 \`${pct('mid')}%\` ｜ 紧绷硬撑/带困显影预警区 \`${pct('warn')}%\` ｜ 慢波真睡意反超区 \`${pct('bad')}%\` ｜ 闭眼休息区 \`${pct('rest')}%\`。`);
     }
 
     const metricDefs = [
       ['皮层净投入 Focus (0-100)', 'focus', 0],
-      ['净投入原始比 cogEngRaw (β₁+0.35·β₂)/(α+θ)', 'cogEngRaw', 3],
+      ['净投入原始比 cogEngRaw Welch(β₁+0.55·β₂)/(α+θ)', 'cogEngRaw', 3],
       ['历史兼容投入比 engRaw', 'engRaw', 3],
       ['诚实生理余量 Reserve (0-100)', 'cap', 0],
       ['慢波真睡意 Drowsy (0-100)', 'drowsy', 0],
-      ['慢波睡意原始比 drowsyRaw (θ+0.45·慢α)/(快α+β₁)', 'drowsyRaw', 3],
+      ['慢波睡意原始比 drowsyRaw Welch(颞偏θ+0.65·慢α)/(快α+0.85·β₁+0.15·β₂)', 'drowsyRaw', 3],
       ['认知负荷 Load (0-100)', 'load', 0],
       ['前额负荷原始比 clRaw θ_F/α_T', 'clRaw', 3],
       ['α 放松度 Relax (0-100)', 'relax', 0],
@@ -6079,7 +6172,7 @@
     cfg.lastBackupTs = Date.now();
     saveCfg();
     const payload = {
-      version: 'v14.0',
+      version: 'v14.1',
       exportedAt: new Date().toISOString(),
       cfg,
       personalCalib,
@@ -6089,7 +6182,7 @@
       wearSegments
     };
     const a = document.createElement('a');
-    a.download = `xi-eeg-v14-${getLogicalDate()}${suffix ? '-' + suffix : ''}.json`;
+    a.download = `xi-eeg-v14.1-${getLogicalDate()}${suffix ? '-' + suffix : ''}.json`;
     a.href = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
     a.click();
     updateStorageHealthUi();
@@ -6201,7 +6294,7 @@
   }
 
   /* ==================== 16. 事件绑定、交互式准星/框选、持久化保护与自愈初始化 ==================== */
-  const DEFAULT_DASH_LEGEND = '蓝粗=皮层净投入(认知油门) · 绿虚=生理余量(HRV/心率/额颞松弛底盘，零快波虚高·零做题误扣) · 红细=慢波真睡意';
+  const DEFAULT_DASH_LEGEND = '蓝粗=皮层净投入(Welch平滑) · 绿虚=生理余量(HRV/心率/额颞松弛，与蓝红彻底解耦) · 红细=颞偏慢波真睡意';
 
   function syncCfgUi() {
     $('notchBtn').textContent = cfg.notchHz==='dual' ? '陷波: 50+60Hz 双频' : (cfg.notchHz===60 ? '陷波: 60Hz (台湾/美日)' : (cfg.notchHz===50 ? '陷波: 50Hz (大陆/欧)' : '陷波: 关'));
@@ -6307,9 +6400,18 @@
       const nearPin = livePins.find(p => Math.abs(p.t - bestPt.t) <= 30000);
       const pinTxt = nearPin ? ` ｜ <b style="color:#7dd3fc">📍 ${escHtml(nearPin.label)}</b>` : '';
       const gap = (bestPt.f != null && bestPt.c != null) ? Math.round(bestPt.f - bestPt.c) : 0;
-      const hintTxt = (bestPt.d != null && ((bestPt.c != null && bestPt.d > bestPt.c + 2) || bestPt.d >= 58))
-        ? ' <span style="color:#fca5a5">(红压绿·慢波真睡意)</span>'
-        : (gap >= 22 && bestPt.f >= 58 ? ` <span style="color:#fcd34d">(剪刀差 +${gap}·紧绷硬撑)</span>` : '');
+      let hintTxt = '';
+      if (bestPt.d != null && ((bestPt.c != null && bestPt.d > bestPt.c + 2) || bestPt.d >= 58)) {
+        hintTxt = ' <span style="color:#fca5a5">(红压绿·慢波真困)</span>';
+      } else if (gap >= 22 && bestPt.f >= 56) {
+        hintTxt = ` <span style="color:#fcd34d">(剪刀差 +${gap}·紧绷硬撑)</span>`;
+      } else if (bestPt.d != null && bestPt.d >= 46 && bestPt.f != null && bestPt.f >= 46) {
+        hintTxt = ' <span style="color:#fcd34d">(带困干活·慢波已抬头)</span>';
+      } else if (bestPt.f != null && bestPt.f >= 58 && (bestPt.c == null || bestPt.c >= 62) && (bestPt.d == null || bestPt.d < 40)) {
+        hintTxt = ' <span style="color:#86efac">(真满血心流)</span>';
+      } else if (bestPt.c != null && bestPt.c >= 66 && bestPt.f != null && bestPt.f < 42 && bestPt.d != null && bestPt.d < 36) {
+        hintTxt = ' <span style="color:#93c5fd">(油箱充足·未进状态)</span>';
+      }
       $('dashHoverTxt').innerHTML =
         `<b style="color:#e2e8f0">🕒 ${hmStr(bestPt.t)}</b> ｜ 净投入 <b style="color:#38bdf8">${bestPt.f ?? '--'}</b> · 生理余量 <b style="color:#34d399">${bestPt.c != null ? Math.round(bestPt.c) + '%' : '--'}</b> · 睡意 <b style="color:#f87171">${bestPt.d ?? '--'}</b>${hintTxt}${pinTxt}`;
     }
@@ -6504,7 +6606,7 @@
     const md = buildAiPyramidReport();
     const [sTs] = getAiWindowBounds();
     const a = document.createElement('a');
-    a.download = `xi-eeg-v14-ai-report-${fmtLocalYmd(sTs)}.md`;
+    a.download = `xi-eeg-v14.1-ai-report-${fmtLocalYmd(sTs)}.md`;
     a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown;charset=utf-8' }));
     a.click();
     toast('已下载 AI 深度分析报告 (.md)');
@@ -6513,7 +6615,7 @@
     const [sTs, eTs] = getAiWindowBounds();
     const ds = collectAiExportDataset(sTs, eTs);
     const out = {
-      version: 'v14.0',
+      version: 'v14.1',
       exportedAt: new Date().toISOString(),
       range: { startIso: new Date(sTs).toISOString(), endIso: new Date(eTs).toISOString(), startLocal: fmtLocalYmdHm(sTs), endLocal: fmtLocalYmdHm(eTs) },
       excludedIntervals: ds.allExcl,
@@ -6527,7 +6629,7 @@
       studyMarks: ds.studyEvents
     };
     const a = document.createElement('a');
-    a.download = `xi-eeg-v14-slice-${fmtLocalYmd(sTs)}.json`;
+    a.download = `xi-eeg-v14.1-slice-${fmtLocalYmd(sTs)}.json`;
     a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }));
     a.click();
     toast('已下载选定净时段 48 维结构化数据 (.json)');
@@ -6570,7 +6672,7 @@
   $('auxLineBtn').addEventListener('click', () => { cfg.auxLines = !cfg.auxLines; saveCfg(); syncCfgUi(); drawMainCanvas(); });
   $('smoothBtn').addEventListener('click', () => { cfg.smooth = !cfg.smooth; saveCfg(); syncCfgUi(); });
   $('pngBtn').addEventListener('click', () => {
-    const a = document.createElement('a'); a.download = `xi-eeg-v14-${Date.now()}.png`;
+    const a = document.createElement('a'); a.download = `xi-eeg-v14.1-${Date.now()}.png`;
     a.href = $('mainCanvas').toDataURL('image/png'); a.click();
   });
 
@@ -6661,10 +6763,10 @@
   // 蓝牙连接态或闪断静默重连态直接划掉网页时触发兜底封存防丢
   window.addEventListener('pagehide', () => { if ((isMuse || reconnectState) && !isDemo) flushBeforeDisconnect(true); });
 
-  // 全量备份下载 & 智能无损合并/覆盖恢复（100% 兼容 V8–V14 JSON）
+  // 全量备份下载 & 智能无损合并/覆盖恢复（100% 兼容 V8–V14.1 JSON）
   $('dlJsonBtn').addEventListener('click', () => {
     downloadFullJsonBackup();
-    toast('已下载 V14 全量 JSON 备份');
+    toast('已下载 V14.1 全量 JSON 备份');
   });
   $('restoreBtn').addEventListener('click', () => $('restoreFile').click());
   $('restoreFile').addEventListener('change', async e => {
@@ -6717,6 +6819,7 @@
       touchedSegDates.forEach(d => recomputeDayProfile(d));
       todayProf = ensureDayProfile(getLogicalDate());
       saveDaysMap();
+      invalidatePersonalAnchors(); syncCalibUi();
       renderBaselineRefLine(); renderSessionsTab(); updateStorageHealthUi();
       toast(mode === 'overwrite' ? '已覆盖恢复 JSON 备份' : '已智能无损合并 JSON 备份（旧版与新版数据均已保留）');
     } catch (err) { alert('恢复失败：' + err.message); }
@@ -6728,7 +6831,7 @@
   });
 
   (async () => {
-    syncCfgUi(); syncCalibUi();
+    syncCfgUi();
     await openDb();
     sessions = await dbLoadAll();
     wearSegments = await dbLoadAllSegments();
@@ -6739,7 +6842,7 @@
     }
     if (daysDirty) saveDaysMap();
 
-    // 从本地已有佩戴段中自动无损回填个人历史每日统计，立即为 V14 生理余量绿线建立个人锚点
+    // 从本地已有佩戴段中自动无损回填个人历史每日统计，立即为 V14.1 生理余量绿线建立个人锚点
     const segDates = new Set(wearSegments.map(w => w.date).filter(Boolean));
     for (const dt of segDates) {
       if (!daysMap[dt] || !(daysMap[dt].hrN > 0)) recomputeDayProfile(dt);
@@ -6752,6 +6855,7 @@
     calState.month = Number(todayProf.date.slice(5, 7));
     applyAiPreset('selDay', false);
 
+    invalidatePersonalAnchors(); syncCalibUi();
     renderBaselineRefLine(); renderSessionsTab(); drawMainCanvas(); if ($('rawDrawer').open) drawPpgCanvas();
     updateStorageHealthUi();
 
